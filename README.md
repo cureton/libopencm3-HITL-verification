@@ -9,6 +9,7 @@ support added on the `stm32h5` branch of the `libopencm3` submodule
 |---|---|
 | `blink/` | Flashes the LED (PC13). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
 | `usart-selftest/` | Tests USART1-3 and LPUART1 with no wiring (single-wire half-duplex, so each byte echoes back): every byte value, baud rate timed with the cycle counter, parity, 2 stop bits, FIFO mode, and each kernel clock source. LED stays on if all 9 cases pass, flashes fast if any fail; details in `results[]` via the debugger. Uses PA9, PA2, PB10 and PA3: leave them unconnected. |
+| `timer-selftest/` | Tests TIM1/2/3/6/7 with no wiring: count rate against the cycle counter under five APB prescaler/TIMPRE settings, prescaler, TIM2's 32-bit counter, 1 kHz update interrupts, and 10 kHz 30% PWM on channel 1 measured by channel 2 capturing both edges of the same pin. LED on if all pass. Uses PA8, PA5 and PA6: leave them unconnected. |
 | `usb-cdc-loopback/` | USB CDC-ACM serial port (VID:PID 1209:0001, pid.codes test ID) that echoes everything back. LED on when configured, blinks off on traffic. |
 
 Both run the core at 250 MHz from the 8 MHz crystal (`rcc_hse_8mhz_250mhz`).

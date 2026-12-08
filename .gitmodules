@@ -1,4 +1,4 @@
 [submodule "libopencm3"]
 	path = libopencm3
 	url = https://github.com/cureton/libopencm3
-	branch = stm32h5-usart
+	branch = stm32h5-dev
