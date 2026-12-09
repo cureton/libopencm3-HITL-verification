@@ -64,7 +64,7 @@ RESULTS ?= results
 GDB     ?= gdb-multiarch
 
 results: $(ELF)
-	@printf '%s\n' "target extended-remote | openocd -c 'gdb_port pipe; log_output /dev/null' $(OPENOCD_ARGS)" \
+	@printf '%s\n' "target extended-remote | openocd -c 'gdb_port pipe; log_output /dev/null' $(OPENOCD_ARGS) -c '[target current] configure -event gdb-detach resume'" \
 		"set print pretty on" $(foreach r,$(RESULTS),"print $(r)") detach > $(BUILD)/results.gdb
 	@$(GDB) -q -batch -nx -x $(BUILD)/results.gdb $(ELF)
 
