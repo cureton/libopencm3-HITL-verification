@@ -62,3 +62,28 @@ and flashing details.
 2. Add `board.h` with the board's LED and button pins.
 3. Each test is a directory with `main.c` and a three-line Makefile:
    `PROJECT`, `SRCS`, `include ../board.mk`.
+
+## Addendum: processor coverage and hardware to order
+
+The most used libopencm3 families, roughly in order (a judgement from the
+library's own support and examples, well-known projects such as Black
+Magic Probe, and recent commit activity; nobody publishes usage numbers),
+and whether this repo has a board for them.
+
+**To do: order boards for the families marked "Order".** Board
+suggestions are examples; check that each one exposes USB and SWD.
+
+| Rank | Family | Typical parts | Use | Board here | Hardware |
+|---|---|---|---|---|---|
+| 1 | STM32F1 | F103C8/CB | Most used: original target, Blue Pill boards, Black Magic Probe | [`weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | Have |
+| 2 | STM32F4 | F401, F411, F407 | Very common: Black Pill, Discovery boards | [`weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | Have |
+| 3 | STM32F0 | F042, F072 | Common for crystal-less USB devices | — | **Order** (e.g. Nucleo-F072RB) |
+| 4 | STM32L4 | L432, L476 | Common in low-power designs | — | **Order** (e.g. Nucleo-L476RG) |
+| 5 | STM32L0 | L053, L073 | Low-power, smaller user base | — | Order later (e.g. Nucleo-L053R8) |
+| 6 | STM32G4 | G431, G474 | Less common; actively changing upstream | — | **Order** (e.g. WeAct G431 core board) |
+| 7 | STM32H7 | H743, H750 | Less common; actively changing upstream | — | Order later (e.g. WeAct H743/H750 core board) |
+| 8 | STM32G0 | G071, G0B1 | Less common | — | Order later (e.g. Nucleo-G0B1RE) |
+| 9 | STM32F3, F7 | F303, F746 | Supported, few users | — | Optional |
+| 10 | STM32U5 | U575 | New, actively changing upstream | — | Optional (e.g. Nucleo-U575ZI-Q) |
+| — | STM32H5 | H503 | New port (our `stm32h5-dev` fork) | [`weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | Have |
+| — | Other vendors | NXP LPC, Microchip SAM, EFM32, TI LM4F/MSP432E4, nRF51/52, GD32 | Small user bases, little recent activity | — | Not planned |
