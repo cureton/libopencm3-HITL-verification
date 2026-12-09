@@ -1,0 +1,110 @@
+# STM32F411: weact-stm32f411-blackpill
+
+Hardware-in-the-loop tests of the libopencm3 STM32F4 support on a WeAct
+Studio STM32F411CEU6 "Black Pill" (MiniF4) core board V3.1
+(`BOARD = weact-stm32f411-blackpill` in [`board.mk`](board.mk)). Part of
+[libopencm3-HITL-verification](../../README.md).
+
+| Project | What it does |
+|---|---|
+| `blink/` | Flashes the LED (PC13, lit when low). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
+| `adc-selftest/` | Tests ADC1 with no wiring: ADC clock prescalers from the conversion rate, VDDA from VREFINT, temperature against TS_CAL1/TS_CAL2, VBAT/4, resolution, left alignment, a scan sequence, injected conversions with an offset, the analog watchdog, and TIM3 TRGO-triggered conversions. With the SPI self-test wires it also reads PA5/PA6/PA7 driven from PB13/PB14/PB15. |
+| `dma-selftest/` | Tests DMA1/DMA2 with no wiring: memory-to-memory copies on all 8 DMA2 streams with TC/HT flags, 8- to 32-bit packing through the FIFO, FIFO bursts, TC interrupts on every vector, TIM3_UP (DMA1 stream 2 channel 5) pacing writes to TIM3, stopping a running stream, and ADC1 into a double buffer. |
+| `i2c-selftest/` | Tests I2C1 (PB8 SCL, PB9 SDA) as master: with no wiring, addresses an absent device at 100 and 400 kHz with several APB1 clocks, checking the NACK and STOP and timing SCL. With two wires, PB8–PB10 and PB9–PB3, also writes to I2C2 as an interrupt-driven slave at 0x3C and reads back through a register index with a repeated start. |
+| `rtc-selftest/` | Tests the RTC on the 32.768 kHz LSE crystal, in two phases around a system reset: the calendar and the 20 backup registers survive the reset; LSE accuracy against the HSE crystal; year-end, 30-day month and leap/non-leap February rollovers; 12-hour format; the single-field calendar setters; wakeup timer and alarm A/B interrupts; LSI and HSE/25 clock sources. |
+| `spi-selftest/` | Tests SPI1-5 with no wiring: SCK rate for several prescalers on APB1 and APB2, that each library call sends exactly one frame, and the receive path with MISO pulled up and down. With three wires, PA5–PB13, PA6–PB14 and PA7–PB15, SPI1 also exchanges frames with SPI2 as slave in all four modes, 8/16-bit, MSB and LSB first, and with hardware CRC (matching and mismatched polynomials). |
+| `timer-selftest/` | Tests TIM1-5 and TIM9-11 with no wiring: count rate against the cycle counter under five APB prescaler/TIMPRE settings, prescaler, the 32-bit counters of TIM2 and TIM5, 1 kHz update interrupts on every timer, and 8 kHz 30% PWM measured by capturing both edges of the same pin. |
+| `usart-selftest/` | Tests USART1, 2 and 6 with no wiring (single-wire half-duplex, so each byte echoes back): every byte value, baud rate timed with the cycle counter, 8x/16x oversampling up to 12 Mbaud, parity and 2 stop bits. USART6's TX is PA11 (USB D−), so its cases are skipped while the board is on a USB host. |
+| `usb-vbus-selftest/` | Checks the USB VBUS requirement (below). First, before any USB, the PA9 wire on its own: read with the pull-down and the pull-up, it must be high both times (`pa9_state`: `PA9_HIGH`, `PA9_LOW` for a wire held low, `PA9_FLOATING` for no wire; `vbus_ok`). Then USB, judged against what PA9 showed (`usb_ok`): `usbd_init()` leaves VBUS sensing on, the B-session and enumeration follow PA9, and with sensing off the device enumerates anyway. LED on: pass; 1 Hz blink: USB fine but the VBUS wire isn't at +5 V; fast flash: USB fault. |
+| `usb-cdc-loopback/` | USB CDC-ACM serial port (VID:PID 1209:0001, pid.codes test ID) that echoes everything back. LED on when configured, blinks off on traffic. Needs PA9 on +5 V: it checks PA9 first (`vbus_ok`) and, without it, gives a short flash once a second instead of the slow unconfigured blink. |
+
+Each self-test lights the LED if it passes and flashes it fast if not; the
+details are in its `results` variables (see [Results](#results)). All run
+the core at 96 MHz from the 25 MHz crystal
+(`rcc_hse_25mhz_3v3[RCC_CLOCK_3V3_96MHZ]`: APB1 48 MHz, APB2 96 MHz, USB
+48 MHz).
+
+## Test harness
+
+References:
+
+- Board (schematic, pinout): WeAct Studio's
+  [MiniSTM32F4x1 repository](https://github.com/WeActStudio/WeActStudio.MiniSTM32F4x1).
+- Chip: ST's [STM32F411xC/E datasheet](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf),
+  [reference manual (RM0383)](https://www.st.com/resource/en/reference_manual/rm0383-stm32f411xce-advanced-armbased-32bit-mcus-stmicroelectronics.pdf)
+  and [errata (ES0287)](https://www.st.com/resource/en/errata_sheet/es0287-stm32f411xc-and-stm32f411xe-device-errata-stmicroelectronics.pdf).
+
+Wiring:
+
+- **ST-LINK/V2** to the board's 4-pin SWD header: SWDIO to DIO (PA13),
+  SWCLK to SCK (PA14), and GND. No NRST or 3.3V wire: the board is
+  powered from USB-C.
+- **USB-C** to the host powers the board and carries the USB tests.
+- **PA9 to +5 V** (the 5V pin). The board doesn't connect VBUS to PA9
+  (OTG_FS_VBUS, 5 V tolerant), and libopencm3's OTG FS driver turns VBUS
+  sensing on (GCCFG VBUSBSEN; the F411's core has no VBDEN bit), so without
+  it the core never connects D+ and the device never enumerates.
+  `usb-vbus-selftest` checks this. Because of it, no test drives PA9.
+- **Jumper wires** (all optional; each test detects its own wires):
+  PB8–PB10 and PB9–PB3 for `i2c-selftest`; PA5–PB13, PA6–PB14 and
+  PA7–PB15 for `spi-selftest` (and the wired part of `adc-selftest`).
+- No test uses PB6 (I2C1 is on PB8/PB9, TIM4's PWM on PB8 channel 3), so
+  boards with something on PB6 can run them too.
+- Leave free during the tests: PA0 (KEY: don't press it during
+  `timer-selftest`), PA2, PA8, PA15, and the W25Qxx flash footprint's pins
+  PA4–PA7 (not fitted here).
+
+## Build
+
+From this directory, after `git submodule update --init` at the top:
+
+```sh
+make -C blink                 # builds libopencm3 (stm32/f4) the first time
+make -C usb-cdc-loopback
+```
+
+Needs `arm-none-eabi-gcc` and Python 3. The linker script is generated by
+libopencm3 for `DEVICE=stm32f411ceu6`.
+
+## Flash
+
+```sh
+make -C blink flash
+```
+
+`../tools/flash.sh` programs the `.bin` with OpenOCD 0.12 (its stock
+`stm32f4x` target, ST-Link in HLA mode). The SWD clock defaults to
+1000 kHz; set `SWD_KHZ=` to change it (`../tools/stm32f411.cfg` keeps it
+through resets, where the stock config would raise it to 2-8 MHz).
+
+A board with WeAct's factory firmware may not let the debugger attach:
+hold BOOT0, tap NRST, release BOOT0, then flash.
+
+## Results
+
+```sh
+make -C rtc-selftest results
+```
+
+attaches gdb through OpenOCD, prints the test's result variables and
+detaches, leaving the test running. `rtc-selftest` takes about 40 s.
+
+## Findings in the libopencm3 STM32F4 support
+
+Found by these tests, left unfixed in the library (the tests work around
+them where an application would have to):
+
+- `rcc_get_timer_clk_freq()` ignores RCC_DCKCFGR TIMPRE: with TIMPRE set,
+  the timers run at 4× PCLK when the APB prescaler is /4 or more, but the
+  library reports 2×. `timer-selftest`'s two TIMPRE cases fail on this.
+- The RTC date/time setters (`rtc_calendar_set_date()`,
+  `rtc_time_set_time()` and the single-field ones) read-modify-write
+  RTC_DR/RTC_TR. In init mode the reads return the shadow registers, which
+  don't follow the writes, so only the last field written sticks.
+  `rtc-selftest` sets BYPSHAD around init mode, which makes them work, and
+  its `OK_SHADOW` check (the setters without BYPSHAD) fails on this.
+- `rcc_set_ppre1()`/`rcc_set_ppre2()` don't update
+  `rcc_apb1_frequency`/`rcc_apb2_frequency`.
+- `i2c_transfer7()` waits forever on a NACK (no timeouts).
+- No calls for USART half-duplex (CR3 HDSEL), RTC clock selection, backup
+  domain reset, or RTC alarm setup on the F4; the tests write the registers.
