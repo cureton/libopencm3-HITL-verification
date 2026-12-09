@@ -26,6 +26,8 @@ the core at 96 MHz from the 25 MHz crystal
 
 ## Test harness
 
+![Test harness: host PC, ST-LINK/V2 on the SWD header, USB-C, and the jumper wires](docs/test-harness.svg)
+
 References:
 
 - Board (schematic, pinout): WeAct Studio's
