@@ -227,6 +227,8 @@ int main(void)
 	rcc_osc_on(RCC_CSI);
 	rcc_wait_for_osc_ready(RCC_CSI);
 	pwr_disable_backup_domain_write_protect();
+	/* This board's LSE crystal doesn't start at the reset (low) drive. */
+	rcc_set_lse_drive(RCC_BDCR_LSEDRV_MEDHIGH);
 	rcc_osc_on(RCC_LSE);
 	rcc_wait_for_osc_ready(RCC_LSE);
 
