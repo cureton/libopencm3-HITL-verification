@@ -15,6 +15,9 @@ CHIP_DIR  := $(abspath $(BOARD_DIR)/..)
 # with the H5 flash script (see ../tools).
 FLASH_CMD := $(CHIP_DIR)/tools/flash.sh
 
+# How `make results` reaches the target.
+OPENOCD_ARGS := -c 'set SWD_KHZ 25' -f $(CHIP_DIR)/tools/stm32h503.cfg
+
 ifneq ($(notdir $(BOARD_DIR)),$(BOARD))
 $(error board directory $(notdir $(BOARD_DIR)) is not named after BOARD = $(BOARD))
 endif

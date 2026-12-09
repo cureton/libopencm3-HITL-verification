@@ -1,12 +1,14 @@
 # Shared build rules, included by a board's board.mk, which sets BOARD,
-# BOARD_DIR (holding board.h), DEVICE, OPENCM3_TARGET and FLASH_CMD. The test
-# Makefile sets PROJECT and SRCS, then includes ../board.mk.
+# BOARD_DIR (holding board.h), DEVICE, OPENCM3_TARGET, FLASH_CMD and
+# OPENOCD_ARGS. The test Makefile sets PROJECT and SRCS (and RESULTS, the
+# variables `make results` prints, if not just `results`), then includes
+# ../board.mk.
 
 ROOT        := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 OPENCM3_DIR := $(ROOT)/libopencm3
 BUILD       := build
 
-$(foreach v,BOARD BOARD_DIR DEVICE OPENCM3_TARGET FLASH_CMD PROJECT SRCS,\
+$(foreach v,BOARD BOARD_DIR DEVICE OPENCM3_TARGET FLASH_CMD OPENOCD_ARGS PROJECT SRCS,\
 	$(if $($(v)),,$(error $(v) is not set: include the board's board.mk)))
 
 # Build the libopencm3 library for the target first if it isn't there:
@@ -55,9 +57,20 @@ $(BUILD):
 flash: $(BUILD)/$(PROJECT).bin
 	$(FLASH_CMD) $<
 
+# Print the test's results from the running target: gdb attaches through
+# OpenOCD (halting the core briefly), prints them and detaches. The commands
+# run as a script, so a failed connection stops it with an error.
+RESULTS ?= results
+GDB     ?= gdb-multiarch
+
+results: $(ELF)
+	@printf '%s\n' "target extended-remote | openocd -c 'gdb_port pipe; log_output /dev/null' $(OPENOCD_ARGS)" \
+		"set print pretty on" $(foreach r,$(RESULTS),"print $(r)") detach > $(BUILD)/results.gdb
+	@$(GDB) -q -batch -nx -x $(BUILD)/results.gdb $(ELF)
+
 clean:
 	rm -rf $(BUILD) $(LDSCRIPT)
 
-.PHONY: all flash clean
+.PHONY: all flash results clean
 include $(OPENCM3_DIR)/mk/genlink-rules.mk
 -include $(OBJS:.o=.d)

@@ -76,6 +76,15 @@ OpenOCD 0.12 has no STM32H5 support, so:
 If the board's existing firmware puts the chip into a low-power mode, the
 debugger can't attach: hold BOOT0, press reset, flash, then reset.
 
+## Results
+
+```sh
+make -C adc-selftest results
+```
+
+attaches gdb through OpenOCD, prints the test's result variables and
+detaches, leaving the test running.
+
 ## Testing the loopback
 
 Open `/dev/ttyACM0` in any terminal (e.g. `screen /dev/ttyACM0`) and type.
