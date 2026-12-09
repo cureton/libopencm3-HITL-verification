@@ -23,6 +23,27 @@ support added on the `stm32h5` branch of the `libopencm3` submodule
 Both run the core at 250 MHz from the 8 MHz crystal (`rcc_hse_8mhz_250mhz`).
 USB runs from HSI48, trimmed to the host's start-of-frame by the CRS.
 
+## Test harness
+
+![Test harness: host PC, ST-LINK/V2 on the SWD header, USB-C, and the jumper wires](docs/test-harness.svg)
+
+References:
+
+- Board (schematic, outline): WeAct Studio's
+  [STM32H503CoreBoard repository](https://github.com/WeActStudio/WeActStudio.STM32H503CoreBoard).
+- Chip: ST's [STM32H503CB datasheet (DS14053)](https://www.st.com/resource/en/datasheet/stm32h503cb.pdf)
+  and [STM32H503 reference manual (RM0492)](https://www.st.com/resource/en/reference_manual/rm0492-stm32h503-line-armbased-32bit-mcus-stmicroelectronics.pdf).
+
+- **ST-LINK/V2** to the board's 4-pin SWD header: SWDIO to DIO (PA13),
+  SWCLK to SCK (PA14), and GND. No NRST or 3.3V wire: the board is
+  powered from USB-C.
+- **USB-C** to the host powers the board and carries `usb-cdc-loopback`.
+- The optional W25Qxx SPI flash (U3, on PA4–PA7) is not fitted, so SPI1's
+  pins are free for the jumper wires.
+- **Jumper wires** (all optional; each test detects its own wires):
+  PB6–PB3 and PB7–PB4 for `i2c-selftest` and `i3c-selftest`; PA5–PB13,
+  PA6–PB14 and PA7–PB15 for `spi-selftest`. Leave PA8 free.
+
 ## Build
 
 ```sh
