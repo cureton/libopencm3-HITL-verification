@@ -18,6 +18,7 @@ after `BOARD` in that board's `board.mk`:
 |---|---|---|
 | STM32H503 | [`stm32h503/weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | RCC/USB, ADC, DAC, DMA, I2C, I3C, LPTIM, RTC, SPI, timers, USART |
 | STM32F411 | [`stm32f411/weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | RCC/USB (incl. VBUS sensing), ADC, DMA, I2C, RTC, SPI, timers, USART |
+| STM32F103 | [`stm32f103/weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | RCC/USB, ADC, DMA, I2C, RTC, SPI, timers, USART |
 
 ## Layout
 
