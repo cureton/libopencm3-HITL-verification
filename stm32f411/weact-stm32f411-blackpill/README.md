@@ -45,12 +45,21 @@ Wiring:
   sensing on (GCCFG VBUSBSEN; the F411's core has no VBDEN bit), so without
   it the core never connects D+ and the device never enumerates.
   `usb-vbus-selftest` checks this. Because of it, no test drives PA9.
-- **Jumper wires** (all optional; each test detects its own wires):
-  PB8–PB10 and PB9–PB3 for `i2c-selftest`; PA5–PB13, PA6–PB14 and
-  PA7–PB15 for `spi-selftest` (and the wired part of `adc-selftest`).
 - Leave free during the tests: PA0 (KEY: don't press it during
-  `timer-selftest`), PA2, PA8, PA15, and the W25Qxx flash footprint's pins
-  PA4–PA7 (not fitted here).
+  `timer-selftest`), PA2, PA4, PA8 and PA15. The W25Qxx flash footprint
+  (PA4–PA7) must be unfitted, as SPI1's pins carry jumpers.
+
+Jumper wires (all optional; each test detects its own wires and skips
+the part that needs them):
+
+| Wire | Signal | Used by |
+|---|---|---|
+| PB8–PB10 | I2C SCL (I2C1 ↔ I2C2) | `i2c-selftest` part 2 |
+| PB9–PB3 | I2C SDA (I2C1 ↔ I2C2) | `i2c-selftest` part 2 |
+| PA5–PB13 | SPI SCK (SPI1 ↔ SPI2) | `spi-selftest`, `adc-selftest` (wired part) |
+| PA6–PB14 | SPI MISO | `spi-selftest`, `adc-selftest` (wired part) |
+| PA7–PB15 | SPI MOSI | `spi-selftest`, `adc-selftest` (wired part) |
+| PA9–5V | USB VBUS sense | `usb-vbus-selftest`, `usb-cdc-loopback` |
 
 ## Build
 
