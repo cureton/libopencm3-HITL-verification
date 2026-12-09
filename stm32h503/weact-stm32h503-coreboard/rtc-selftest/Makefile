@@ -1,3 +1,3 @@
 PROJECT = rtc-selftest
 SRCS = main.c
-include ../mk/rules.mk
+include ../board.mk

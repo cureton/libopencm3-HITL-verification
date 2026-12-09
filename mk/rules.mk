@@ -1,16 +1,19 @@
-# Shared build rules. A project Makefile sets PROJECT and SRCS, then includes this.
+# Shared build rules, included by a board's board.mk, which sets BOARD,
+# BOARD_DIR (holding board.h), DEVICE, OPENCM3_TARGET and FLASH_CMD. The test
+# Makefile sets PROJECT and SRCS, then includes ../board.mk.
 
 ROOT        := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 OPENCM3_DIR := $(ROOT)/libopencm3
-COMMON      := $(ROOT)/common
 BUILD       := build
-DEVICE      ?= stm32h503cbt6
 
-# Build libopencm3's H5 library first if it isn't there: genlink-config.mk
-# looks for it when it is read.
-ifeq (,$(wildcard $(OPENCM3_DIR)/lib/libopencm3_stm32h5.a))
-$(info Building libopencm3 for stm32/h5 ...)
-$(shell $(MAKE) -C $(OPENCM3_DIR) TARGETS=stm32/h5 >&2)
+$(foreach v,BOARD BOARD_DIR DEVICE OPENCM3_TARGET FLASH_CMD PROJECT SRCS,\
+	$(if $($(v)),,$(error $(v) is not set: include the board's board.mk)))
+
+# Build the libopencm3 library for the target first if it isn't there:
+# genlink-config.mk looks for it when it is read.
+ifeq (,$(wildcard $(OPENCM3_DIR)/lib/libopencm3_$(subst /,,$(OPENCM3_TARGET)).a))
+$(info Building libopencm3 for $(OPENCM3_TARGET) ...)
+$(shell $(MAKE) -C $(OPENCM3_DIR) TARGETS=$(OPENCM3_TARGET) >&2)
 endif
 
 PREFIX  ?= arm-none-eabi-
@@ -24,7 +27,7 @@ include $(OPENCM3_DIR)/mk/genlink-config.mk
 ARCH_FLAGS += -mthumb
 CFLAGS  += $(ARCH_FLAGS) -Os -g3 -std=gnu11 -Wall -Wextra -Wshadow \
 	   -Wstrict-prototypes -Wmissing-prototypes -ffunction-sections \
-	   -fdata-sections -I$(COMMON) -I.
+	   -fdata-sections -I$(BOARD_DIR) -I.
 LDFLAGS += $(ARCH_FLAGS) -nostartfiles --specs=nano.specs -T$(LDSCRIPT) \
 	   -Wl,--gc-sections -Wl,-Map=$(BUILD)/$(PROJECT).map
 LDLIBS  += -Wl,--start-group -lc -lgcc -lnosys -Wl,--end-group
@@ -50,7 +53,7 @@ $(BUILD):
 	mkdir -p $@
 
 flash: $(BUILD)/$(PROJECT).bin
-	$(ROOT)/tools/flash.sh $<
+	$(FLASH_CMD) $<
 
 clean:
 	rm -rf $(BUILD) $(LDSCRIPT)

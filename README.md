@@ -1,96 +1,54 @@
-# STM32H503-test
+# libopencm3-HITL-verification
 
-Test projects for the STM32H503 on a WeAct Studio STM32H503CB core board,
-built on [libopencm3](https://github.com/libopencm3/libopencm3) with STM32H5
-support added on the `stm32h5` branch of the `libopencm3` submodule
-(non-secure operation only).
+A hardware-in-the-loop (HITL) verification framework for
+[libopencm3](https://github.com/libopencm3/libopencm3). Each self-test runs
+on a real microcontroller board, exercises one peripheral driver against the
+hardware, and leaves its results in RAM for the host to read back over SWD.
+A few jumper wires let peripherals talk to each other on the same chip; each
+test detects its own wires and skips that part without them. A test lights
+the board LED steadily when everything passes and flashes it quickly when
+anything fails.
 
-| Project | What it does |
-|---|---|
-| `blink/` | Flashes the LED (PC13). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
-| `adc-selftest/` | Tests ADC1 with no wiring: ADC clock from each source (async HCLK, SYSCLK, PLL2 R, HSE, HSI, CSI; sync HCLK/4) from the conversion rate, calibration, VDDA from VREFINT, temperature, VBAT and VDDCORE against the factory calibration, resolution, left alignment, a channel sequence, oversampling, and TIM6-triggered conversions. With the SPI self-test wires it also reads PA5/PA6/PA7 driven from PB13/PB14/PB15, and PA6-PA7 differentially. LED on if all pass. |
-| `usart-selftest/` | Tests USART1-3 and LPUART1 with no wiring (single-wire half-duplex, so each byte echoes back): every byte value, baud rate timed with the cycle counter, parity, 2 stop bits, FIFO mode, and each kernel clock source. LED stays on if all 9 cases pass, flashes fast if any fail; details in `results[]` via the debugger. Uses PA9, PA2, PB10 and PA3: leave them unconnected. |
-| `dac-selftest/` | Tests DAC1 with no wiring, measuring its outputs (PA4, PA5) with ADC1 on the same pins: buffered and unbuffered levels on both channels, 12/8-bit and dual data formats, software trigger, TIM6/TIM7 triggers driving triangle generation (which checks the H5 trigger numbering), and noise generation. LED on if all pass. |
-| `dma-selftest/` | Tests GPDMA1/GPDMA2 with no wiring: memory-to-memory copies on all 16 channels with TC/HT flags, data width conversion, TC interrupts, the TIM3_UP request (number 81, above the old 6-bit mask) pacing writes to TIM3, ADC1 to memory, triggers (channel-to-channel and TIM2 TRGO), stopping a running channel, a linked list, and a source stride on 2D channel 7. LED on if all pass. |
-| `i2c-selftest/` | Tests I2C1 (PB6 SCL, PB7 SDA) as master: with no wiring, addresses an absent device at 100 and 400 kHz from HSI, CSI and PLL2 R, checking the NACK and STOP and timing SCL. With two wires, PB6-PB3 and PB7-PB4, also writes to I2C2 as an interrupt-driven slave at 0x3C and reads back through a register index with a repeated start. LED on if all pass. |
-| `i3c-selftest/` | Tests I3C1 as controller (PB6 SCL, PB7 SDA): with no wiring, ENTDAA, private writes with and without the arbitrable header, and a legacy I2C write find nobody and fail with the expected errors. With the I2C self-test's two wires, PB6-PB3 and PB7-PB4, I3C2 is an interrupt-driven target: dynamic address assignment (ENTDAA), GETPID/GETBCR/GETDCR, 20-byte private writes and reads at 1, 4 and 8 MHz, reads ended early by either side, an IBI with payload, RSTDAA, ENEC and a hot-join followed by a new ENTDAA; then I2C2 as a slave on the same pins for legacy I2C write and read. LED on if all pass. |
-| `rtc-selftest/` | Tests the RTC with no wiring, on the board's 32.768 kHz LSE crystal, in two phases around a system reset: the calendar and the 32 backup registers survive the reset; LSE accuracy against the HSE crystal; year-end, 30-day month and leap/non-leap February rollovers; 12-hour format; the single-field calendar setters; wakeup timer and alarm A/B interrupts; LSI and HSE/50 clock sources. LED on if all pass. |
-| `lptim-selftest/` | Tests LPTIM1/LPTIM2 with no wiring: count rates on PCLK, LSE, LSI and per_ck against the kernel clock frequency the library reports; ARR-match and repetition-counter update interrupts; 10 kHz PWM from LPTIM2 channel 1 (on PA4, both polarities) counted edge-for-edge by LPTIM1 through its internal input; input capture of LSE, LSI, HSE/8 and both edges of MCO1; single mode started by a GPDMA transfer-complete trigger; COUNTRST. LPTIM2's HSI/1024, CSI/128 and HSI/8 capture inputs are recorded only: they give no edges on this part. LED on if all pass. |
-| `spi-selftest/` | Tests SPI1-3 with no wiring: SCK rate from each kernel clock source (PLL1 Q, PLL2 P, per_ck from HSI/CSI/HSE) timed with the cycle counter, that each 8/16-bit library call sends exactly one frame, and the receive path with MISO pulled up and down. With three wires, PA5-PB13, PA6-PB14 and PA7-PB15, SPI1 also exchanges frames with SPI2 as slave in all four modes, 4/8/12/16/32-bit frames, MSB and LSB first, and with a fixed transfer size. LED on if all pass. |
-| `timer-selftest/` | Tests TIM1/2/3/6/7 with no wiring: count rate against the cycle counter under five APB prescaler/TIMPRE settings, prescaler, TIM2's 32-bit counter, 1 kHz update interrupts, and 10 kHz 30% PWM on channel 1 measured by channel 2 capturing both edges of the same pin. LED on if all pass. Uses PA8, PA5 and PA6: leave them unconnected. |
-| `usb-cdc-loopback/` | USB CDC-ACM serial port (VID:PID 1209:0001, pid.codes test ID) that echoes everything back. LED on when configured, blinks off on traffic. |
+## Targets
 
-Both run the core at 250 MHz from the 8 MHz crystal (`rcc_hse_8mhz_250mhz`).
-USB runs from HSI48, trimmed to the host's start-of-frame by the CRS.
+One directory per processor, with one directory per board under it, named
+after `BOARD` in that board's `board.mk`:
 
-## Test harness
+| Processor | Board | Tests |
+|---|---|---|
+| STM32H503 | [`stm32h503/weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | RCC/USB, ADC, DAC, DMA, I2C, I3C, LPTIM, RTC, SPI, timers, USART |
 
-![Test harness: host PC, ST-LINK/V2 on the SWD header, USB-C, and the jumper wires](docs/test-harness.svg)
+## Layout
 
-References:
+```
+libopencm3/                 submodule: cureton/libopencm3, stm32h5-dev branch
+mk/rules.mk                 shared build rules
+<processor>/
+    tools/                  flashing and debugger setup for the processor
+    <board>/
+        board.mk            BOARD, DEVICE, OPENCM3_TARGET, FLASH_CMD
+        board.h             LED and button pins
+        README.md           wiring, references, test list
+        <test>/Makefile     PROJECT, SRCS, include ../board.mk
+```
 
-- Board (schematic, outline): WeAct Studio's
-  [STM32H503CoreBoard repository](https://github.com/WeActStudio/WeActStudio.STM32H503CoreBoard).
-- Chip: ST's [STM32H503CB datasheet (DS14053)](https://www.st.com/resource/en/datasheet/stm32h503cb.pdf)
-  and [STM32H503 reference manual (RM0492)](https://www.st.com/resource/en/reference_manual/rm0492-stm32h503-line-armbased-32bit-mcus-stmicroelectronics.pdf).
-
-- **ST-LINK/V2** to the board's 4-pin SWD header: SWDIO to DIO (PA13),
-  SWCLK to SCK (PA14), and GND. No NRST or 3.3V wire: the board is
-  powered from USB-C.
-- **USB-C** to the host powers the board and carries `usb-cdc-loopback`.
-- The optional W25Qxx SPI flash (U3, on PA4–PA7) is not fitted, so SPI1's
-  pins are free for the jumper wires.
-- **Jumper wires** (all optional; each test detects its own wires):
-  PB6–PB3 and PB7–PB4 for `i2c-selftest` and `i3c-selftest`; PA5–PB13,
-  PA6–PB14 and PA7–PB15 for `spi-selftest`. Leave PA8 free.
-
-## Build
+## Build and flash
 
 ```sh
 git submodule update --init
-make -C blink                 # builds libopencm3 (stm32/h5) the first time
-make -C usb-cdc-loopback
+make -C stm32h503/weact-stm32h503-coreboard/blink          # builds libopencm3 the first time
+make -C stm32h503/weact-stm32h503-coreboard/blink flash
 ```
 
-Needs `arm-none-eabi-gcc` and Python 3. The linker script is generated by
-libopencm3 for `DEVICE=stm32h503cbt6` (override `DEVICE=` for other H5 parts).
+Needs `arm-none-eabi-gcc`, Python 3 and OpenOCD. See each board's README for
+the debugger wiring and flashing details.
 
-## Flash
+## Adding a board
 
-```sh
-make -C blink flash
-```
-
-`tools/flash.sh` programs the `.bin` with OpenOCD 0.12 and an ST-Link.
-OpenOCD 0.12 has no STM32H5 support, so:
-
-- `tools/stm32h503.cfg` uses the ST-Link in DAP mode (`stlink-dap`) and puts
-  the target on access port 1, where the H5's Cortex-M33 sits (HLA mode only
-  reaches AP0 and fails with "init mode failed").
-- `tools/h5flash.tcl` erases and programs the flash through the flash
-  controller registers, then verifies.
-- The SWD clock defaults to 25 kHz, which is what worked on the bench
-  wiring; set `SWD_KHZ=1000 make flash` with short leads.
-
-If the board's existing firmware puts the chip into a low-power mode, the
-debugger can't attach: hold BOOT0, press reset, flash, then reset.
-
-## Testing the loopback
-
-Open `/dev/ttyACM0` in any terminal (e.g. `screen /dev/ttyACM0`) and type.
-Writes of every size come back unchanged; a full 64-byte packet is followed
-by a zero-length packet so the host's read completes. Measured ~360 KiB/s.
-
-## libopencm3 STM32H5 support
-
-On the `stm32h5` branch of the submodule:
-
-- `stm32/h5` family: memory map, IRQ table (134 vectors, all H5 parts),
-  RCC (oscillators, PLL1-3, bus prescalers, `rcc_clock_setup_pll()` with
-  250 MHz presets from HSI and an 8 MHz HSE), PWR (voltage scaling,
-  backup domain, VDDUSB), FLASH (wait states, sector/bank erase,
-  quad-word programming), GPIO, CRS, device signature.
-- `st_usbfs_v3`: USB device driver for the DRD USB block (32-bit packet
-  memory). Also the block in the G0B1, U535/U545 and C0, which could reuse it.
-- `ld/devices.data` entries for STM32H503/523/533/562/563/573 and meson
-  build support.
+1. Create `<processor>/<board>/` and a `board.mk` with `BOARD` set to the
+   directory name (the build checks it), `DEVICE` (the libopencm3 genlink
+   device name), `OPENCM3_TARGET` (e.g. `stm32/f4`) and `FLASH_CMD` (a
+   script taking the `.bin`), ending with `include $(CHIP_DIR)/../mk/rules.mk`.
+2. Add `board.h` with the board's LED and button pins.
+3. Each test is a directory with `main.c` and a three-line Makefile:
+   `PROJECT`, `SRCS`, `include ../board.mk`.
