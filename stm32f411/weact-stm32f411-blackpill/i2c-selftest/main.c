@@ -1,8 +1,7 @@
 /*
  * I2C self-test for the libopencm3 STM32F4 I2C support on the STM32F411.
  *
- * Master: I2C1 on PB8 (SCL) / PB9 (SDA), internal pull-ups (not PB6/PB7:
- * PB6 is in use on this board).
+ * Master: I2C1 on PB8 (SCL) / PB9 (SDA), internal pull-ups.
  * Slave:  I2C2 on PB10 (SCL) / PB3 (SDA), address 0x3C, interrupt driven.
  *
  * Part 1 needs no wiring: I2C1 addresses an absent device at 100 kHz and

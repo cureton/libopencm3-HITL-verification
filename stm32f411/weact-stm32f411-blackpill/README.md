@@ -48,8 +48,6 @@ Wiring:
 - **Jumper wires** (all optional; each test detects its own wires):
   PB8–PB10 and PB9–PB3 for `i2c-selftest`; PA5–PB13, PA6–PB14 and
   PA7–PB15 for `spi-selftest` (and the wired part of `adc-selftest`).
-- No test uses PB6 (I2C1 is on PB8/PB9, TIM4's PWM on PB8 channel 3), so
-  boards with something on PB6 can run them too.
 - Leave free during the tests: PA0 (KEY: don't press it during
   `timer-selftest`), PA2, PA8, PA15, and the W25Qxx flash footprint's pins
   PA4–PA7 (not fitted here).

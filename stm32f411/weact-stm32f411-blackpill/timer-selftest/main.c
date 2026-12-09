@@ -12,7 +12,7 @@
  * 3. PWM and capture: channel 1 drives 8 kHz, 30% PWM on its pin while
  *    channel 2 captures both edges of the same pin (TI1), measuring the
  *    high and low times. TIM4 uses channel 3 and captures it on channel 4
- *    (TI3) instead, since its channel 1 pin, PB6, is in use on this board.
+ *    (TI3) instead.
  *    Pins, left unconnected: TIM1 PA8, TIM2 PA5, TIM3 PA6, TIM4 PB8,
  *    TIM5 PA0 (KEY: don't press it), TIM9 PA2.
  *
