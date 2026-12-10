@@ -20,6 +20,7 @@ NUCLEO-F446ZE (Nucleo-144, MB1137) with an STM32F446ZET6
 | `timer-selftest/` | Tests all 14 timers (TIM1-14) with no wiring: count rate against the cycle counter under five APB prescaler/TIMPRE settings, prescaler, the 32-bit counters of TIM2 and TIM5, 1 kHz update interrupts on every timer (including the shared vectors), and 8 kHz 30% PWM on TIM1-5, 8, 9 and 12 measured by capturing both edges of the same pin. |
 | `usart-selftest/` | Tests all six U(S)ARTs with no wiring (single-wire half-duplex, so each byte echoes back): every byte value, baud rate timed with the cycle counter, 8x/16x oversampling up to 10.5 Mbaud, parity and 2 stop bits. |
 | `usb-vbus-selftest/` | Checks VBUS on PA9 (wired to CN13 here) before any USB, then USB enumeration with the OTG core's VBUS sensing on (VBDEN on this newer core) and with it overridden off. |
+| `usb-host-msc-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on CN13 through an OTG adapter, read-only. libopencm3 has no host stack, so the test carries a minimal polled one built on libopencm3's OTG host register definitions. Checks it's safe to switch VBUS on (no host on CN13, ID grounded), switches it on with PG6 and watches PG7 for overcurrent; port reset and speed; enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION); bulk-only mass storage: INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature; 1 MiB read throughput; and a re-read that must match. |
 | `usb-cdc-loopback/` | USB CDC-ACM serial port (VID:PID 1209:0001) that echoes everything back, on CN13. Doesn't enumerate on this chip: see the findings. |
 
 Each self-test lights LD1 if it passes and flashes it fast if not; the
@@ -48,9 +49,17 @@ Wiring:
 - **CN1** (the ST-LINK/V2-1's USB) to the host: power, flashing and
   `make results`. No separate debugger: the on-board ST-LINK does SWD and
   feeds the F446's HSE with its 8 MHz MCO.
-- **CN13** (user USB, OTG FS) to the host for the USB tests, plugged in
-  after CN1 (UM1974: CN13 can't power the board). The board wires VBUS to
-  PA9 (SB127), ID to PA10, and its VBUS switch to PG6/PG7.
+- **CN13** (user USB, OTG FS), plugged in after CN1 (UM1974: CN13 can't
+  power the board), in one of two setups:
+  - *Device:* a cable to the PC, for `usb-vbus-selftest` and
+    `usb-cdc-loopback`.
+  - *Host:* an OTG adapter (micro-B plug, ID grounded) with a USB stick,
+    for `usb-host-msc-selftest`. Nothing is written to the stick. JP4 must
+    be ON (default) for the overcurrent flag.
+
+  The board wires VBUS to PA9 (SB127), ID to PA10 (SB125), the VBUS
+  switch U12's enable to PG6 and its overcurrent flag to PG7.
+  `harness-selftest` reports which setup it finds.
 - Default solder bridges. The F446ZE variant has no Ethernet PHY, so the
   RMII pins are free.
 - Leave free during the tests: PA0, PA2, PA4, PA8, PB6, PB12, PC6,
@@ -90,6 +99,7 @@ the table above, "—" means leave the pin unconnected.
 | PA7 | CN7-14 | CN12-15 | — | `spi`: SPI1_MOSI (AF5); `adc`: ADC1 ch 7 | PB15 |
 | PA8 | — | CN12-23 | — | `timer`: TIM1_CH1 PWM (AF1) | — |
 | PA9 | — | CN12-21 | CN13 VBUS (SB127) | `usb-*`: VBUS sense, input only | — |
+| PA10 | — | CN12-33 | CN13 ID (SB125) | `usb-host-msc`, `harness`: OTG adapter detect, input | — |
 | PA11 | — | CN12-14 | CN13 D− | `usb-*`: OTG_FS_DM (AF10) | — |
 | PA12 | — | CN12-12 | CN13 D+ | `usb-*`: OTG_FS_DP (AF10) | — |
 | PB0 | CN10-31 | CN11-34 | LD1 green | all: pass/fail LED | — |
@@ -110,12 +120,14 @@ the table above, "—" means leave the pin unconnected.
 | PC14, PC15 | — | CN11-25, CN11-27 | LSE crystal X2 | `rtc`, `rcc`: 32.768 kHz reference | — |
 | PD0 | CN9-25 | CN11-57 | — | `can`: CAN1_RX (AF9), pull-up | — |
 | PG14 | CN10-14 | CN12-61 | — | `usart`: USART6_TX (AF8) | — |
+| PG6 | — | CN12-70 | U12 VBUS switch enable | `usb-host-msc`: VBUS on (high) | — |
+| PG7 | — | CN12-67 | U12 overcurrent (JP4) | `usb-host-msc`: overcurrent flag (low), input | — |
 | PH0 | — | CN11-29 | ST-LINK 8 MHz MCO | all: HSE bypass clock | — |
 
 `harness-selftest` drives every pin with a "Wire to" entry, reads PA9
 (never driving it), and senses the pins marked "—" that tests drive.
 Not used by the tests: PA13/PA14 (SWD), PB3 (SWO), PD8/PD9 (ST-LINK
-virtual COM port), PB7 (LD2), PG6/PG7 (CN13 VBUS switch). The `can`,
+virtual COM port), PB7 (LD2). The `can`,
 `dma` and `rcc` tests need no other pins; CAN runs in silent loopback, so
 CAN1_TX/CAN2_TX are not mapped.
 
@@ -152,7 +164,9 @@ attaches gdb through OpenOCD, prints the test's result variables and
 detaches, leaving the test running. `rtc-selftest` takes about 40 s.
 
 Expected on this board, with or without the jumpers: `adc`, `can`,
-`dma`, `i2c`, `spi` and `usart` pass. `dac`, `rcc`, `rtc`, `timer`, `usb-vbus` and
+`dma`, `i2c`, `spi` and `usart` pass, and `usb-host-msc` with a stick
+in the host setup (a SanDisk Cruzer Blade 16 GB here: full speed, 1111
+KiB/s). `dac`, `rcc`, `rtc`, `timer`, `usb-vbus` and
 `usb-cdc-loopback` fail only on the findings below.
 
 ## Findings
@@ -190,6 +204,16 @@ work around them where an application would have to):
   `rcc_apb1_frequency`/`rcc_apb2_frequency`; `i2c_transfer7()` waits
   forever on a NACK; no calls for USART half-duplex, RTC clock selection or
   backup domain reset (as on the F411).
+
+- USB host support is register definitions only (no host stack). Of
+  those: `OTG_HPTXSTS_PTXQTOP_TYPE_DISABLECMD` is `0x11 << 25`, which
+  sets bits 25 and 29 of a 2-bit field (binary 11 was meant: `0x3 << 25`);
+  HCCHAR's device address and endpoint number and HCTSIZ's packet count
+  have masks but no shift or field macros; and there is no name for the
+  core ID register GSNPSID (0x040). `usb-host-msc-selftest` defines what
+  it needs locally. In host mode the 3.20a core enumerates and moves data
+  at full speed, so the device-mode failure above is in libopencm3's
+  device driver on this core, not the chip.
 
 Chip and board behaviour the tests allow for:
 
