@@ -57,6 +57,12 @@ enum core_req {
 	CORE_REQ_NAK = 0x04,
 	/* OUT, no data: usbd_ep_stall_set(wIndex, wValue). */
 	CORE_REQ_STALL = 0x05,
+	/*
+	 * IN: wValue bytes of core_pattern(i, wIndex), *len set to wValue
+	 * whatever wLength is, as handlers that return a whole descriptor do:
+	 * the library must send no more than wLength.
+	 */
+	CORE_REQ_OVERSIZE = 0x06,
 };
 
 /* bMS_VendorCode in the BOS: the Microsoft OS 2.0 descriptor set request. */

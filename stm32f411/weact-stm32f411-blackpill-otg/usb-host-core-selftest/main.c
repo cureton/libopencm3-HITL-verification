@@ -18,8 +18,7 @@
  *    short multiple of 64 needs), vendor OUT of 1 to 256 bytes (CRC-32
  *    checked by the article), a STALL for an OUT longer than the control
  *    buffer and for an unknown request, each followed by a working one,
- *    and whether a vendor IN callback is ever offered more bytes than the
- *    control buffer holds;
+ *    and a reply longer than wLength cut to wLength;
  *  - bulk loopback at every length 1..64, then 2000 packets;
  *  - endpoint halt: SET/CLEAR_FEATURE(ENDPOINT_HALT) on each bulk
  *    endpoint (with the data toggle back at DATA0 after), the same from
@@ -116,7 +115,7 @@ struct checks {
 	uint8_t ctrl_out;	/* vendor OUT 1..256 bytes, CRC-32 on the article */
 	uint8_t ctrl_too_long;	/* OUT longer than the control buffer: STALL, recovers */
 	uint8_t ctrl_unknown;	/* unknown vendor request: STALL, recovers */
-	uint8_t ctrl_in_clamp;	/* IN callbacks never offered more than the buffer */
+	uint8_t ctrl_in_wlength;	/* a reply longer than wLength is cut to it */
 	uint8_t bulk;		/* loopback 1..64 bytes, then 2000 packets */
 	uint8_t halt_in;	/* ENDPOINT_HALT on 0x81, toggle back to DATA0 */
 	uint8_t halt_out;	/* the same on 0x01 */
@@ -154,7 +153,7 @@ struct results {
 	uint32_t ctrl_in_bad;		/* bit per IN case that failed */
 	uint32_t ctrl_out_bad;		/* bit per OUT case that failed */
 	uint32_t too_long_result;	/* enum xfer of the over-long OUT */
-	uint32_t max_in_len;		/* largest wLength a vendor IN callback got */
+	uint32_t oversize_got;		/* bytes of a 200-byte reply to wLength 100 */
 	uint32_t bulk_bad_len;		/* first loopback length that failed */
 	uint32_t bulk_kib_s;		/* loopback, each way */
 	uint32_t nak_count;		/* NAKs while the OUT endpoint was held */
@@ -419,7 +418,8 @@ static enum xfer xfer_out(unsigned ch, uint8_t ep, uint32_t type, uint16_t mps,
 /*
  * IN transfer of up to len bytes; the count received goes to *got. Ends
  * on a short packet or when len bytes have arrived. NAKs re-arm the
- * channel (periodic channels: for the next frame). Gives up after 2 s.
+ * channel (periodic channels: halted first, then for the next frame).
+ * Gives up after 2 s.
  */
 static enum xfer xfer_in(unsigned ch, uint8_t ep, uint32_t type, uint16_t mps,
 			 void *data, uint32_t len, uint32_t *got, uint32_t *pid)
@@ -466,6 +466,15 @@ static enum xfer xfer_in(unsigned ch, uint8_t ep, uint32_t type, uint16_t mps,
 		if (hcint & OTG_HCINT_NAK) {
 			OTG_FS_HCINT(ch) = OTG_HCINT_NAK;
 			results.naks++;
+			/*
+			 * A periodic channel goes on after a NAK: halt it before
+			 * enabling it again (RM0383, interrupt IN in slave mode),
+			 * or its requests pile up in the periodic request queue
+			 * and, now and then, the channel never halts again.
+			 */
+			if (periodic_type(OTG_FS_HCCHAR(ch) & OTG_HCCHAR_EPTYP_MASK)) {
+				halt(ch);
+			}
 			channel_rearm(ch);
 		}
 		if (hcint & (OTG_HCINT_STALL | HCINT_ERRORS)) {
@@ -918,13 +927,19 @@ static bool control_tests(void)
 		vendor_in(CORE_REQ_PATTERN, 16, 8, buf, 16, &n) == X_OK && n == 16 &&
 		pattern_ok(buf, 16, 8);
 
-	/* wLength 1024 against a 256-byte control buffer. */
-	if (vendor_in(CORE_REQ_PATTERN, 16, 9, buf, 1024, &n) != X_OK || n != 16 ||
-	    !get_stats(&s)) {
-		return false;
-	}
-	results.max_in_len = s.max_in_len;
-	results.ok.ctrl_in_clamp = s.max_in_len <= CORE_CTRL_BUF;
+	/*
+	 * A handler that replies with more than wLength (*len = the whole
+	 * thing): exactly wLength must come, then a request that works.
+	 */
+	memset(buf, 0, sizeof(buf));
+	bool ok = vendor_in(CORE_REQ_OVERSIZE, 200, 11, buf, 100, &n) == X_OK;
+
+	results.oversize_got = n;
+	ok = ok && n == 100 && pattern_ok(buf, 100, 11);
+	ok = ok && vendor_in(CORE_REQ_OVERSIZE, 64, 12, buf, 10, &n) == X_OK && n == 10 &&
+	     pattern_ok(buf, 10, 12);
+	results.ok.ctrl_in_wlength = ok && vendor_in(CORE_REQ_PATTERN, 16, 13, buf, 16, &n) == X_OK &&
+				     n == 16 && pattern_ok(buf, 16, 13);
 	return true;
 }
 

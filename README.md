@@ -55,6 +55,7 @@ branch off upstream `master` (`3f5ef9cc`), merged into `stm32h5-dev`.
 | `dwc-rx-fifo-size` | OTG FS/HS device drivers: receive FIFO back to 128/512 words; 38 (upstream since March 2026) is under the minimum, and the F446's 3.20a core never enumerates ([details](stm32f446/st-nucleo-f446ze/README.md#fixed-in-the-fork)) | NUCLEO-F446ZE, WeAct F446, F411 (HS driver untested) |
 | `f4-overdrive` | F4 `rcc_clock_setup_pll()` turns over-drive on above 168 MHz (new `pwr_enable_overdrive()`/`pwr_disable_overdrive()`); `rcc.h` documents the 180 MHz presets' 45 MHz USB clock ([details](stm32f446/st-nucleo-f446ze/README.md#fixed-in-the-fork)) | NUCLEO-F446ZE, WeAct F446 |
 | `usb-msc-errors` | `usb_msc`: range checks, `read_block()`/`write_block()` errors reported, write protection (NULL `write_block`), recovery after a USB reset ([details](stm32f411/weact-stm32f411-blackpill-otg/README.md#status)) | F411 test article, F411 host and Linux |
+| `usb-core-fixes` | USB device core and DWC driver: EP0 STALL on the OUT side too, replies cut to `wLength` and descriptors built within the control buffer, isochronous even/odd frames, no TX FIFO leak on SET_INTERFACE, configuration index and unconfigured GET/SET_INTERFACE range checks, no lost IN completions ([details](stm32f411/weact-stm32f411-blackpill-otg/README.md#status)) | F411 test article, F411 host (other DWC parts build only) |
 | `stm32h5-crc` | H5 CRC support (`stm32/crc.h`, programmable unit) | WeAct H503 |
 
 ## Layout

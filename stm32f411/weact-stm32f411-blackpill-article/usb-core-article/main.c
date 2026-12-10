@@ -17,11 +17,13 @@
  *    1 has interrupt IN 0x82 (8 bytes) and isochronous IN 0x83 and OUT
  *    0x03 (64 bytes), set up by the set-altsetting callback with
  *    usbd_ep_setup(). With alternate setting 1 the SOF callback writes an
- *    interrupt packet (when the last one has gone) and an isochronous
- *    packet (likewise) every frame; isochronous OUT packets are checked
- *    against the pattern.
+ *    interrupt packet when the last one has gone, and an isochronous
+ *    packet goes each frame (written as the last completes, the way audio
+ *    devices do); isochronous OUT packets are checked against the
+ *    pattern.
  *  - Vendor requests (CORE_REQ_*): a pattern of any length IN, a sink of
- *    any length OUT, the counters (struct core_stats), and
+ *    any length OUT, a reply longer than wLength (CORE_REQ_OVERSIZE),
+ *    the counters (struct core_stats), and
  *    usbd_ep_nak_set() / usbd_ep_stall_set() on request.
  *  - A BOS descriptor with the Microsoft OS 2.0 platform capability, and
  *    a descriptor set: WINUSB compatible ID and a DeviceInterfaceGUIDs
@@ -327,12 +329,18 @@ static void int_in_cb(usbd_device *d, uint8_t ep)
 	stats.int_done++;
 }
 
+static void send_iso(void);
+
+/* The next isochronous packet goes as soon as the last has: one per frame. */
 static void iso_in_cb(usbd_device *d, uint8_t ep)
 {
 	(void)d;
 	(void)ep;
 	iso_busy = false;
 	stats.iso_in_done++;
+	if (periodic) {
+		send_iso();
+	}
 }
 
 static void iso_out_cb(usbd_device *d, uint8_t ep)
@@ -356,6 +364,23 @@ static void iso_out_cb(usbd_device *d, uint8_t ep)
 	}
 }
 
+static void send_iso(void)
+{
+	uint8_t b[CORE_ISO_MPS] __attribute__((aligned(4)));
+
+	memcpy(b, &iso_seq, 4);
+	for (unsigned i = 4; i < sizeof(b); i++) {
+		b[i] = core_pattern(i, iso_seq);
+	}
+	if (usbd_ep_write_packet(dev, CORE_EP_ISO_IN, b, sizeof(b)) == sizeof(b)) {
+		iso_busy = true;
+		iso_seq++;
+		stats.iso_in_queued++;
+	} else {
+		stats.iso_in_refused++;
+	}
+}
+
 static void send_periodic(void)
 {
 	if (!int_busy) {
@@ -368,19 +393,7 @@ static void send_periodic(void)
 		}
 	}
 	if (!iso_busy) {
-		uint8_t b[CORE_ISO_MPS] __attribute__((aligned(4)));
-
-		memcpy(b, &iso_seq, 4);
-		for (unsigned i = 4; i < sizeof(b); i++) {
-			b[i] = core_pattern(i, iso_seq);
-		}
-		if (usbd_ep_write_packet(dev, CORE_EP_ISO_IN, b, sizeof(b)) == sizeof(b)) {
-			iso_busy = true;
-			iso_seq++;
-			stats.iso_in_queued++;
-		} else {
-			stats.iso_in_refused++;
-		}
+		send_iso();
 	}
 }
 
@@ -435,6 +448,20 @@ static enum usbd_request_return_codes vendor_cb(usbd_device *d, struct usb_setup
 			(*buf)[i] = core_pattern(i, req->wIndex);
 		}
 		*len = n;
+		return USBD_REQ_HANDLED;
+	}
+	case CORE_REQ_OVERSIZE: {
+		if (!in) {
+			return USBD_REQ_NOTSUPP;
+		}
+		const uint16_t n = req->wValue < sizeof(usbd_control_buffer) ?
+					   req->wValue : sizeof(usbd_control_buffer);
+
+		for (uint16_t i = 0; i < n; i++) {
+			usbd_control_buffer[i] = core_pattern(i, req->wIndex);
+		}
+		*buf = usbd_control_buffer;
+		*len = n;	/* the whole thing, not min(n, *len) */
 		return USBD_REQ_HANDLED;
 	}
 	case CORE_REQ_SINK:
