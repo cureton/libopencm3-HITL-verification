@@ -1,4 +1,4 @@
-PROJECT := usb-host-core-selftest
+PROJECT := usb-host-core-reference-hardware
 SRCS    := main.c ../../../oot-drivers/dwc-host/dwc_host.c
 include ../board.mk
 # usb-core's protocol (usb-core.h), searched after this board's directory.

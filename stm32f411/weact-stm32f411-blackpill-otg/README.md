@@ -14,9 +14,9 @@ storage ones `app-test-lib/usb-host-msc` (bulk-only transport, SCSI).
 | Project | What it does |
 |---|---|
 | `blink/` | Flashes the LED (PC13, lit when low). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
-| `usb-host-stick-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on the USB-C port through an OTG adapter, read-only. The same test as on the [NUCLEO-F446ZE](../../stm32f446/st-nucleo-f446ze-otg/README.md), here on the F411's older OTG core (Synopsys 2.81a against the F446's 3.20a): VBUS present on PA9, port reset and speed, enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION), bulk-only mass storage (INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature), 1 MiB read throughput, and a re-read that must match. |
-| `usb-host-msc-selftest/` | Host and device both libopencm3, no PC: the host reads the **reference mass-storage device** ([`reference-hw/weact-stm32f411-blackpill`](../../reference-hw/weact-stm32f411-blackpill/README.md)), an unmodified Black Pill on the USB-C port running `usb-msc`, whose disk is generated the same way every run. Enumeration (it must be 1209:0002 with a mass-storage interface), then libopencm3's mass-storage class against this host: INQUIRY, TEST UNIT READY, READ CAPACITY, the MBR, 1 MiB throughput, **every byte of the 8 MiB generated disk**. Then the class's error handling: a READ(10) past the end must fail with ILLEGAL REQUEST / LBA OUT OF RANGE, MODE SENSE(6) must report write protection, a WRITE(10) must fail with DATA PROTECT and leave block 0 as it was, and after a WRITE abandoned at its CBW plus a USB reset, the device must take the next command. |
-| `usb-host-core-selftest/` | Against a DUT running [`usb-core`](../weact-stm32f411-blackpill/README.md) (an unmodified F411 Black Pill, or the [WeAct F446](../../stm32f446/weact-stm32f446-coreboard/README.md)) on the USB-C port: libopencm3's USB device core beyond the MSC class, in 31 named checks (`results.ok`). Enumeration and the configuration descriptor byte for byte (interface association, class-specific bytes, alternate settings); strings, the extra string, and STALLs for a bad index or LANGID; SET/GET_CONFIGURATION, GET_STATUS; vendor control transfers IN 0–256 bytes (with ZLPs) and OUT 1–256 bytes; STALLs for an over-long OUT and an unknown request; a reply longer than `wLength` cut to it; bulk loopback; endpoint halt and toggle reset, application STALL and NAK; alternate settings; interrupt IN, isochronous IN and OUT; TX FIFOs across alternate-setting changes; SOF, suspend and resume callbacks; BOS and Microsoft OS 2.0 descriptors; then unconfigured requests and a port reset. |
+| `usb-host-msc-commercial-hardware/` | The OTG FS core as a USB **host**, reading a USB stick on the USB-C port through an OTG adapter, read-only. The same test as on the [NUCLEO-F446ZE](../../stm32f446/st-nucleo-f446ze-otg/README.md), here on the F411's older OTG core (Synopsys 2.81a against the F446's 3.20a): VBUS present on PA9, port reset and speed, enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION), bulk-only mass storage (INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature), 1 MiB read throughput, and a re-read that must match. |
+| `usb-host-msc-reference-hardware/` | Host and device both libopencm3, no PC: the host reads the **reference mass-storage device** ([`reference-hw/weact-stm32f411-blackpill`](../../reference-hw/weact-stm32f411-blackpill/README.md)), an unmodified Black Pill on the USB-C port running `usb-msc`, whose disk is generated the same way every run. Enumeration (it must be 1209:0002 with a mass-storage interface), then libopencm3's mass-storage class against this host: INQUIRY, TEST UNIT READY, READ CAPACITY, the MBR, 1 MiB throughput, **every byte of the 8 MiB generated disk**. Then the class's error handling: a READ(10) past the end must fail with ILLEGAL REQUEST / LBA OUT OF RANGE, MODE SENSE(6) must report write protection, a WRITE(10) must fail with DATA PROTECT and leave block 0 as it was, and after a WRITE abandoned at its CBW plus a USB reset, the device must take the next command. |
+| `usb-host-core-reference-hardware/` | Against a DUT running [`usb-core`](../weact-stm32f411-blackpill/README.md) (an unmodified F411 Black Pill, or the [WeAct F446](../../stm32f446/weact-stm32f446-coreboard/README.md)) on the USB-C port: libopencm3's USB device core beyond the MSC class, in 31 named checks (`results.ok`). Enumeration and the configuration descriptor byte for byte (interface association, class-specific bytes, alternate settings); strings, the extra string, and STALLs for a bad index or LANGID; SET/GET_CONFIGURATION, GET_STATUS; vendor control transfers IN 0–256 bytes (with ZLPs) and OUT 1–256 bytes; STALLs for an over-long OUT and an unknown request; a reply longer than `wLength` cut to it; bulk loopback; endpoint halt and toggle reset, application STALL and NAK; alternate settings; interrupt IN, isochronous IN and OUT; TX FIFOs across alternate-setting changes; SOF, suspend and resume callbacks; BOS and Microsoft OS 2.0 descriptors; then unconfigured requests and a port reset. |
 
 The self-tests light the LED if they pass and flash it fast if not;
 the details are in `results`, and `stage` names where it stopped. It runs
@@ -52,11 +52,11 @@ the board so it isn't mixed up with an unmodified one.
   SCK (PA14), GND; and the ST-LINK's **5V** pin to the board's 5V pin.
 - **PA9 to 5V.**
 - **USB-C**: an OTG adapter (USB-C plug to USB-A socket) with
-  - a USB stick, for `usb-host-stick-selftest` (nothing is written to it),
+  - a USB stick, for `usb-host-msc-commercial-hardware` (nothing is written to it),
   - the **reference mass-storage device**
     ([`reference-hw/weact-stm32f411-blackpill`](../../reference-hw/weact-stm32f411-blackpill/README.md),
-    running `usb-msc`) for `usb-host-msc-selftest`, or
-  - a **DUT** running `usb-core` for `usb-host-core-selftest`: an
+    running `usb-msc`) for `usb-host-msc-reference-hardware`, or
+  - a **DUT** running `usb-core` for `usb-host-core-reference-hardware`: an
     unmodified F411 Black Pill
     ([`weact-stm32f411-blackpill`](../weact-stm32f411-blackpill/README.md))
     or the [WeAct F446](../../stm32f446/weact-stm32f446-coreboard/README.md).
@@ -69,16 +69,16 @@ No jumper wires, so no `harness-selftest`: the host tests stop at
 ## Build, flash, results
 
 ```sh
-make -C usb-host-stick-selftest flash results
-make -C usb-host-msc-selftest flash results
-make -C usb-host-core-selftest flash results
+make -C usb-host-msc-commercial-hardware flash results
+make -C usb-host-msc-reference-hardware flash results
+make -C usb-host-core-reference-hardware flash results
 ```
 
 The device on the USB-C port needs the matching image first, flashed
 through its own probe: `make -C
 ../../reference-hw/weact-stm32f411-blackpill/usb-msc flash` for
-`usb-host-msc-selftest`, `make -C ../weact-stm32f411-blackpill/usb-core
-flash` for `usb-host-core-selftest`. With that probe also plugged in,
+`usb-host-msc-reference-hardware`, `make -C ../weact-stm32f411-blackpill/usb-core
+flash` for `usb-host-core-reference-hardware`. With that probe also plugged in,
 both boards' ST-LINKs must be named in your `mk/rig.mk` (see
 [`mk/rig.mk.example`](../../mk/rig.mk.example)).
 
@@ -89,7 +89,7 @@ libopencm3 for `DEVICE=stm32f411ceu6`.
 
 ## Status
 
-**`usb-host-core-selftest`: passes** (31 of 31 checks, `pass = 1`;
+**`usb-host-core-reference-hardware`: passes** (31 of 31 checks, `pass = 1`;
 DUT serial B9F8519F, 2026-12-10), 34 runs in a row, with the fixes
 below; and with the DUT code shared with the F446 (serial 91D9E2CE), 3
 more; and after the move to `weact-stm32f411-blackpill/usb-core` (serial
@@ -150,7 +150,7 @@ only once the test is done (`done = 1`; allow 30 s after reset); halting
 it mid-test stops its clock but not the USB frames, so timing checks
 (SOF, interrupt) fail.
 
-**`usb-host-msc-selftest`: passes** (`ok = 0x3fff`, `pass = 1`), with the
+**`usb-host-msc-reference-hardware`: passes** (`ok = 0x3fff`, `pass = 1`), with the
 `usb_msc` fixes below. The F411's 2.81a OTG core as host, libopencm3's
 device stack and MSC class on the reference device (serial A147BD3B,
 2026-12-10; again twice with the shared host driver and
@@ -194,7 +194,7 @@ into `stm32h5-dev`), found with the reference device:
 Not tested on hardware: the MEDIUM ERROR paths (the reference device never fails
 a block) and FORMAT UNIT.
 
-**`usb-host-stick-selftest`** (then `usb-host-msc-selftest`)**: passes
+**`usb-host-msc-commercial-hardware`: passes
 against the reference device** (`pass = 1`): full speed, READ CAPACITY 8 MiB, boot signature 0xAA55, partition
 type 0xDA, 998 KiB/s, re-read CRC match. **It also passes against a USB
 stick**: a SanDisk Cruzer Blade 16 GB (0781:5567) at full speed, 15264

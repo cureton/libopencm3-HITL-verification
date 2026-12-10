@@ -1,10 +1,10 @@
 /*
- * USB host self-test: the F411's OTG FS core as a USB host, reading a USB
- * mass-storage device (a USB stick) on the USB-C port through an OTG
- * adapter, on the modified Black Pill (see board.h: 5V-VBUS bridge closed,
- * powered from the ST-LINK's 5 V). Read-only: nothing is ever written to
- * the stick. The same test as the F446's, on the older OTG core (Synopsys
- * 2.81a against the F446's 3.20a).
+ * USB host test against commercial hardware: the F411's OTG FS core as a
+ * USB host, reading a USB mass-storage device (a USB stick) on the USB-C
+ * port through an OTG adapter, on the modified Black Pill (see board.h:
+ * 5V-VBUS bridge closed, powered from the ST-LINK's 5 V). Read-only:
+ * nothing is ever written to the stick. The same test as the F446's, on
+ * the older OTG core (Synopsys 2.81a against the F446's 3.20a).
  *
  * libopencm3 has no USB host stack: the host is the out-of-tree DWC host
  * driver (oot-drivers/dwc-host), with USB mass-storage bulk-only

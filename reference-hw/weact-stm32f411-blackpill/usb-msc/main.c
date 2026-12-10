@@ -1,24 +1,24 @@
 /*
- * Reference mass-storage device: firmware for an unmodified WeAct Black
- * Pill (STM32F411) plugged into a USB host board's USB-C port (OTG
- * adapter), as the device that usb-host-msc-selftest reads. It stands in
- * for a shop USB stick, with a disk generated the same way every time
- * (repeatable, nothing to preload, no leftover data). Loaded
- * with `make flash` through an ST-LINK on its SWD header, like the tests
- * (this replaces WeAct's HID bootloader; see the README).
+ * Reference mass-storage device: firmware for an unmodified WeAct Black Pill
+ * (STM32F411) plugged into a USB host board's USB-C port (OTG adapter), as
+ * the device that usb-host-msc-reference-hardware reads. It stands in for a
+ * shop USB stick, with a disk generated the same way every time (repeatable,
+ * nothing to preload, no leftover data). Loaded with `make flash` through an
+ * ST-LINK on its SWD header, like the tests (this replaces WeAct's HID
+ * bootloader; see the README).
  *
  * A libopencm3 USB device (otgfs driver) using libopencm3's mass-storage
- * class (usb_msc_init()), VID:PID 1209:0002 (pid.codes test PID). The disk
- * is read-only and generated, so the host can check every byte:
+ * class (usb_msc_init()), VID:PID 1209:0002 (pid.codes test PID). The disk is
+ * read-only and generated, so the host can check every byte:
  *  - 16384 blocks of 512 bytes (8 MiB);
  *  - block 0: an MBR, one partition of type 0xDA ("non-FS data") over
  *    blocks 1..16383, and the 0x55AA signature;
  *  - block n > 0: 128 little-endian words, word i = msc_word(n, i).
- * Write protected: usb_msc_init() gets no write_block (NULL), so MODE
- * SENSE reports it and WRITEs fail with DATA PROTECT.
+ * Write protected: usb_msc_init() gets no write_block (NULL), so MODE SENSE
+ * reports it and WRITEs fail with DATA PROTECT.
  *
- * The serial number string is the CRC-32 of this image as it sits in
- * flash (8 hex digits): it says which build the device runs.
+ * The serial number string is the CRC-32 of this image as it sits in flash (8
+ * hex digits): it says which build the device runs.
  *
  * The board has no PA9 VBUS wire, so VBUS sensing is turned off: it is
  * powered from VBUS anyway. The LED is on while configured.

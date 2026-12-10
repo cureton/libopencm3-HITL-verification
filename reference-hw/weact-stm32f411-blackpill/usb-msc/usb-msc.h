@@ -1,6 +1,6 @@
 /*
  * The reference mass-storage device (usb-msc), shared with the host tests
- * that read it (usb-host-msc-selftest): IDs, and the generated disk's
+ * that read it (usb-host-msc-reference-hardware): IDs, and the generated disk's
  * layout and contents. The data is computed from the block number, not
  * stored, so every run reads the same disk and nothing is preloaded.
  */

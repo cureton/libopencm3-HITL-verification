@@ -12,7 +12,7 @@
  * app-test-lib/usb-host-msc.
  *
  *  1. VBUS (PA9), host mode, port reset, enumeration, as in
- *     usb-host-stick-selftest; the device must be the reference device
+ *     usb-host-msc-commercial-hardware; the device must be the reference device
  *     (1209:0002) with a mass-storage interface.
  *  2. libopencm3's MSC class on the device side, this host on the other:
  *     INQUIRY, TEST UNIT READY, READ CAPACITY (16384 x 512), block 0 (the

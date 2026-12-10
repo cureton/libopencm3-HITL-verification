@@ -1,15 +1,14 @@
 /*
- * Shared by the USB device core test (usb-core, the DUT) and the host
- * test that drives it (usb-host-core-selftest): IDs, the vendor requests,
- * the statistics block the DUT reports, and the data patterns.
+ * Shared by the USB device core test (usb-core, the DUT) and the host test
+ * that drives it (usb-host-core-reference-hardware): IDs, the vendor
+ * requests, the statistics block the DUT reports, and the data patterns.
  *
- * The DUT is a vendor-class device that uses the parts of libopencm3's
- * USB device API the mass-storage device doesn't: alternate
- * settings, interrupt and isochronous endpoints, endpoint halt and NAK
- * control, multi-packet control transfers in both directions, BOS and
- * Microsoft OS 2.0 descriptors, an interface association, class-specific
- * descriptor bytes, an extra string, and the reset, suspend, resume and
- * SOF callbacks.
+ * The DUT is a vendor-class device that uses the parts of libopencm3's USB
+ * device API the mass-storage device doesn't: alternate settings, interrupt
+ * and isochronous endpoints, endpoint halt and NAK control, multi-packet
+ * control transfers in both directions, BOS and Microsoft OS 2.0 descriptors,
+ * an interface association, class-specific descriptor bytes, an extra string,
+ * and the reset, suspend, resume and SOF callbacks.
  */
 #ifndef USB_CORE_H
 #define USB_CORE_H

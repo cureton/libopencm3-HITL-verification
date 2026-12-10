@@ -7,7 +7,7 @@ the USB host tests read. Part of [reference-hw](../README.md).
 
 | Project | What it is | Used by |
 |---|---|---|
-| `usb-msc/` | A libopencm3 USB mass-storage device (1209:0002, pid.codes test PID), read-only and write protected: 16384 512-byte blocks, block 0 an MBR, every other word generated from its block and position ([`usb-msc.h`](usb-msc/usb-msc.h)), so the host checks every byte without anything preloaded. | [`usb-host-msc-selftest`](../../stm32f411/weact-stm32f411-blackpill-otg/README.md) |
+| `usb-msc/` | A libopencm3 USB mass-storage device (1209:0002, pid.codes test PID), read-only and write protected: 16384 512-byte blocks, block 0 an MBR, every other word generated from its block and position ([`usb-msc.h`](usb-msc/usb-msc.h)), so the host checks every byte without anything preloaded. | [`usb-host-msc-reference-hardware`](../../stm32f411/weact-stm32f411-blackpill-otg/README.md) |
 
 It runs libopencm3's own MSC class (`usb_msc_init()`), so the host test
 also exercises that class's error handling, write protection and reset

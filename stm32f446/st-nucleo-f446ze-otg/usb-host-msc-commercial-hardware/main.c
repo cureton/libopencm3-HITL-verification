@@ -1,7 +1,7 @@
 /*
- * USB host self-test: the F446's OTG FS core as a USB host, reading a USB
- * mass-storage device (a USB stick) on CN13 through an OTG adapter.
- * Read-only: nothing is ever written to the stick.
+ * USB host test against commercial hardware: the F446's OTG FS core as a
+ * USB host, reading a USB mass-storage device (a USB stick) on CN13
+ * through an OTG adapter. Read-only: nothing is ever written to the stick.
  *
  * libopencm3 has no USB host stack: the host is the out-of-tree DWC host
  * driver (oot-drivers/dwc-host), with USB mass-storage bulk-only

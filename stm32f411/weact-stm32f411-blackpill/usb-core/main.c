@@ -1,15 +1,15 @@
 /*
- * USB device core test, the DUT side: firmware for an unmodified WeAct
- * Black Pill (STM32F411) plugged into the USB host board's USB-C port
- * (OTG adapter, stm32f411/weact-stm32f411-blackpill-otg), which runs
- * usb-host-core-selftest against it. Loaded with `make flash` through its
- * own probe on its SWD header. Also built for the WeAct F446 core board
- * (its usb-core directory), whose newer OTG core (3.20a) takes the
+ * USB device core test, the DUT side: firmware for an unmodified WeAct Black
+ * Pill (STM32F411) plugged into the USB host board's USB-C port (OTG adapter,
+ * stm32f411/weact-stm32f411-blackpill-otg), which runs
+ * usb-host-core-reference-hardware against it. Loaded with `make flash`
+ * through its own probe on its SWD header. Also built for the WeAct F446 core
+ * board (its usb-core directory), whose newer OTG core (3.20a) takes the
  * F411's place.
  *
- * A libopencm3 USB device (otgfs driver), VID:PID 1209:0003 (pid.codes
- * test PID), that uses the parts of the USB device API the mass-storage
- * device doesn't (see usb-core.h):
+ * A libopencm3 USB device (otgfs driver), VID:PID 1209:0003 (pid.codes test
+ * PID), that uses the parts of the USB device API the mass-storage device
+ * doesn't (see usb-core.h):
  *  - Device class EF/02/01 with an interface association descriptor
  *    before interface 0, and a 32-byte vendor descriptor after it (the
  *    interface's `extra` bytes): a 111-byte configuration descriptor, sent
@@ -34,9 +34,9 @@
  *  - An extra string (usbd_register_extra_string()), and the reset,
  *    suspend, resume and SOF callbacks, all counted.
  *
- * The serial number string is the CRC-32 of this image as it sits in
- * flash (app-test-lib/image-id.h). No VBUS wire: sensing is off. The LED is
- * on while configured.
+ * The serial number string is the CRC-32 of this image as it sits in flash
+ * (app-test-lib/image-id.h). No VBUS wire: sensing is off. The LED is on
+ * while configured.
  */
 #include <stdbool.h>
 #include <stdint.h>

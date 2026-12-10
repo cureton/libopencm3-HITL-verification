@@ -15,7 +15,7 @@ processor and board they test (`stm32f411/`, `stm32f446/`, ...).
 
 | Board | Reference firmware | Used by |
 |---|---|---|
-| [`weact-stm32f411-blackpill`](weact-stm32f411-blackpill/README.md) | `usb-msc`: reference USB mass-storage device | [`usb-host-msc-selftest`](../stm32f411/weact-stm32f411-blackpill-otg/README.md) (USB host on the F411 OTG board) |
+| [`weact-stm32f411-blackpill`](weact-stm32f411-blackpill/README.md) | `usb-msc`: reference USB mass-storage device | [`usb-host-msc-reference-hardware`](../stm32f411/weact-stm32f411-blackpill-otg/README.md) (USB host on the F411 OTG board) |
 
 Board directories here work like the rest (`board.mk`, `board.h`,
 `<project>/Makefile`); `board.mk` points at the processor's `tools/`.

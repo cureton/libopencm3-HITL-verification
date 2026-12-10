@@ -11,7 +11,7 @@ to the PC, and no jumper wires are needed. Part of
 
 | Project | What it does |
 |---|---|
-| `usb-host-stick-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on CN13 through an OTG adapter, read-only. libopencm3 has no host stack: the host is the out-of-tree [DWC host driver](../../oot-drivers/README.md), on libopencm3's OTG host register definitions. Checks it's safe to switch VBUS on (no host on CN13, ID grounded), switches it on with PG6 and watches PG7 for overcurrent; port reset and speed; enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION); bulk-only mass storage: INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature; 1 MiB read throughput; and a re-read that must match. |
+| `usb-host-msc-commercial-hardware/` | The OTG FS core as a USB **host**, reading a USB stick on CN13 through an OTG adapter, read-only. libopencm3 has no host stack: the host is the out-of-tree [DWC host driver](../../oot-drivers/README.md), on libopencm3's OTG host register definitions. Checks it's safe to switch VBUS on (no host on CN13, ID grounded), switches it on with PG6 and watches PG7 for overcurrent; port reset and speed; enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION); bulk-only mass storage: INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature; 1 MiB read throughput; and a re-read that must match. |
 
 The self-test lights LD1 if it passes and flashes it fast if not; the
 details are in `results`, and `stage` names where it stopped. It runs the
@@ -50,7 +50,7 @@ low: "OTG adapter (USB host setup)") and skips its VBUS check.
 ## Build, flash, results
 
 ```sh
-make -C usb-host-stick-selftest flash results
+make -C usb-host-msc-commercial-hardware flash results
 ```
 
 As in the regression directory: OpenOCD 0.12 through the on-board
@@ -59,7 +59,7 @@ results` prints the result variables through gdb.
 
 ## Status
 
-`usb-host-stick-selftest` passes (`ok = 0x7ff`): a SanDisk Cruzer Blade
+`usb-host-msc-commercial-hardware` passes (`ok = 0x7ff`): a SanDisk Cruzer Blade
 16 GB at full speed, 1111–1112 KiB/s, re-read CRC match. The 3.20a core
 enumerates and moves data in host mode, so the device-mode failure in
 the regression tests
@@ -75,7 +75,7 @@ was too small for the 3.20a core, fixed in the fork.
   `0x3 << 25`); HCCHAR's device address and endpoint number and HCTSIZ's
   packet count have masks but no shift or field macros; and there is no
   name for the core ID register GSNPSID (0x040).
-  `usb-host-stick-selftest` defines what it needs locally.
+  `usb-host-msc-commercial-hardware` defines what it needs locally.
 - Forced host mode (GUSBCFG.FHMOD) takes effect after "at least 25 ms"
   (RM0390); this 3.20a core took 5 ms (`host_mode_ms`), the F411's
   older 2.81a core 61 ms. The test polls GINTSTS.CMOD for up to 200 ms.
