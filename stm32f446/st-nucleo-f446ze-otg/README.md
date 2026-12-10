@@ -59,9 +59,10 @@ results` prints the result variables through gdb.
 
 ## Status
 
-`usb-host-msc-selftest` passes: a SanDisk Cruzer Blade 16 GB at full
-speed, 1111 KiB/s, re-read CRC match. The 3.20a core enumerates and moves
-data in host mode, so the device-mode failure in the regression tests
+`usb-host-msc-selftest` passes (`ok = 0x7ff`): a SanDisk Cruzer Blade
+16 GB at full speed, 1111–1112 KiB/s, re-read CRC match. The 3.20a core
+enumerates and moves data in host mode, so the device-mode failure in
+the regression tests
 (see [its findings](../st-nucleo-f446ze/README.md#findings)) is in
 libopencm3's device driver on this core, not the chip.
 
@@ -75,5 +76,5 @@ libopencm3's device driver on this core, not the chip.
   name for the core ID register GSNPSID (0x040).
   `usb-host-msc-selftest` defines what it needs locally.
 - Forced host mode (GUSBCFG.FHMOD) takes effect after "at least 25 ms"
-  (RM0390); the test polls GINTSTS.CMOD for up to 200 ms (the F411's
-  older core takes 61 ms).
+  (RM0390); this 3.20a core took 5 ms (`host_mode_ms`), the F411's
+  older 2.81a core 61 ms. The test polls GINTSTS.CMOD for up to 200 ms.
