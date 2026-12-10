@@ -17,7 +17,7 @@ NUCLEO-F446ZE (Nucleo-144, MB1137) with an STM32F446ZET6
 | `dma-selftest/` | Tests DMA1/DMA2 with no wiring: memory-to-memory copies on all 8 DMA2 streams with TC/HT flags, 8- to 32-bit packing through the FIFO, FIFO bursts, TC interrupts on every vector, TIM3_UP (DMA1 stream 2 channel 5) pacing writes to TIM3, stopping a running stream, and ADC1 into a double buffer. |
 | `harness-selftest/` | Checks the test harness before the self-tests: the five jumper wires and CN13's VBUS on PA9. Drives each wire end high and low against both pulls; the other end must follow, and no other harness pin or pin to leave free may (a short or a misplaced wire). `report` says it in words, e.g. `PA5-PB13 ok; ... PASS`, or `OPEN`/`WEAK`/`SHORT` with the pins. Runs on the reset clock. |
 | `i2c-selftest/` | Tests I2C1 (PB8 SCL, PB9 SDA) as master: with no wiring, addresses an absent device at 100 and 400 kHz with several APB1 clocks, checking the NACK and STOP and timing SCL. With two wires, PB8–PB10 and PB9–PB11, also writes to I2C2 as an interrupt-driven slave at 0x3C and reads back through a register index with a repeated start. |
-| `rcc-selftest/` | Runs every libopencm3 F4 clock preset for an 8 MHz HSE and for the HSI (84, 96, 168, 180 MHz) and measures the core clock against the LSE crystal; checks the PLL's USB clock is 48 MHz and that over-drive is on above 168 MHz. |
+| `rcc-selftest/` | Runs every libopencm3 F4 clock preset for an 8 MHz HSE and for the HSI (84, 96, 168, 180 MHz) and measures the core clock against the LSE crystal; checks the 48 MHz clock (48 MHz up to 168 MHz; at 180 MHz it can only be 45) and that over-drive is on above 168 MHz and off below. |
 | `rtc-selftest/` | Tests the RTC on the 32.768 kHz LSE crystal, in two phases around a system reset: the calendar and the 20 backup registers survive the reset; LSE accuracy; year-end, 30-day month and leap/non-leap February rollovers; 12-hour format; the single-field calendar setters; wakeup timer and alarm A/B interrupts; LSI and HSE/8 clock sources. |
 | `spi-selftest/` | Tests SPI1-4 with no wiring: SCK rate for several prescalers on APB1 and APB2, that each library call sends exactly one frame, and the receive path with MISO pulled up and down. With three wires, PA5–PB13, PA6–PC2 and PA7–PB15, SPI1 also exchanges frames with SPI2 as slave in all four modes, 8/16-bit, MSB and LSB first, and with hardware CRC. |
 | `timer-selftest/` | Tests all 14 timers (TIM1-14) with no wiring: count rate against the cycle counter under five APB prescaler/TIMPRE settings, prescaler, the 32-bit counters of TIM2 and TIM5, 1 kHz update interrupts on every timer (including the shared vectors), and 8 kHz 30% PWM on TIM1-5, 8, 9 and 12 measured by capturing both edges of the same pin. |
@@ -160,20 +160,16 @@ detaches, leaving the test running. `rtc-selftest` takes about 40 s.
 Expected on this board, with or without the jumpers: `adc`, `can`,
 `crc`, `dma`, `i2c`, `spi` and `usart` pass (`crc`: the unit takes 10.1
 core cycles a word at 168 MHz, software 232), and so do `usb-vbus`
-(configured in about 391 ms, VBUS sensing on and off) and
-`usb-cdc-loopback` (64 KiB echoed intact, about 368 KiB/s each way), with
-the receive FIFO fix below. `dac`, `rcc`, `rtc` and `timer` fail only on
-the findings below.
+(configured in about 391 ms, VBUS sensing on and off),
+`usb-cdc-loopback` (64 KiB echoed intact, about 368 KiB/s each way) and
+`rcc` (over-drive on at 180 MHz only), with the fixes below. `dac`, `rtc`
+and `timer` fail only on the findings below.
 
 ## Findings
 
 In the libopencm3 STM32F4 support, left unfixed in the library (the tests
 work around them where an application would have to):
 
-- `rcc_hse_8mhz_3v3[]`/`rcc_hsi_configs[]` `RCC_CLOCK_3V3_180MHZ`: PLLQ = 8
-  gives a 45 MHz USB clock, and nothing turns on over-drive (PWR_CR
-  ODEN/ODSWEN), which the F446 needs above 168 MHz; the F4 `pwr.h` doesn't
-  define those bits. `rcc-selftest` fails on both.
 - `rcc_clock_setup_pll()` doesn't set HSE bypass; for the ST-LINK's MCO,
   call `rcc_osc_bypass_enable(RCC_HSE)` first (`board_clock_setup()`).
 - `rcc_get_timer_clk_freq()` ignores RCC_DCKCFGR TIMPRE (as on the F411):
@@ -231,3 +227,16 @@ Chip and board behaviour the tests allow for:
   [WeAct F446 board](../weact-stm32f446-coreboard/README.md) and on the
   [F411](../../stm32f411/weact-stm32f411-blackpill/README.md). The HS
   driver isn't tested: no board here has the OTG HS port wired.
+- **No over-drive at 180 MHz** (libopencm3 branch `f4-overdrive`, merged
+  into `stm32h5-dev`). The F446 (and F42x, F43x, F469, F479) needs
+  over-drive above 168 MHz, and nothing turned it on; the F4 `pwr.h` had
+  no definitions for it. The fix adds `PWR_CR_ODEN`/`ODSWEN`,
+  `PWR_CSR_ODRDY`/`ODSWRDY`, `pwr_enable_overdrive()` and
+  `pwr_disable_overdrive()`; `rcc_clock_setup_pll()` turns over-drive on
+  for settings above 168 MHz (after the PLL locks, before switching to it)
+  and off again for slower ones. The 180 MHz presets' 45 MHz 48 MHz-clock
+  (PLLQ = 8) is not a bug: their 360 MHz VCO can't give 48 MHz
+  (360 / 48 = 7.5), and 45 MHz keeps SDIO and RNG within their limit.
+  `rcc.h` now says so (for USB, use the 168 MHz preset), and
+  `rcc-selftest` checks for it. With the fix, `rcc-selftest` passes:
+  all 8 presets right, over-drive on at 180 MHz and off below.

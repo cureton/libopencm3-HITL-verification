@@ -10,14 +10,14 @@
  *    counter is read at the first and the 1025th edge (31.25 ms). Within
  *    300 ppm from the HSE; within 4% from the HSI, an RC oscillator (this
  *    part's runs about 2% fast).
- *  - The USB clock the PLL gives (VCO / PLLQ, from RCC_PLLCFGR): it must be
- *    48 MHz (the 48 MHz mux, DCKCFGR2 CK48MSEL, stays on PLLQ).
- *  - Over-drive: above 168 MHz the F446 needs it (PWR_CR ODEN/ODSWEN);
- *    recorded from PWR_CSR ODRDY/ODSWRDY.
- * The 180 MHz entries are expected to fail both of the last two: PLLQ = 8
- * gives 45 MHz, and the library doesn't turn over-drive on (it has no
- * definitions for it on the F4). The core still runs at 180 MHz at room
- * temperature, outside the datasheet's conditions.
+ *  - The 48 MHz clock the PLL gives (VCO / PLLQ, from RCC_PLLCFGR; the
+ *    48 MHz mux, DCKCFGR2 CK48MSEL, stays on PLLQ): 48 MHz for USB up to
+ *    168 MHz. At 180 MHz the 360 MHz VCO can't give 48 MHz (360 / 48 = 7.5),
+ *    so there it must only not exceed 48 MHz (PLLQ = 8: 45 MHz, no USB, as
+ *    rcc.h documents).
+ *  - Over-drive: above 168 MHz the F446 needs it (PWR_CR ODEN/ODSWEN, set
+ *    by rcc_clock_setup_pll()), and below it must be off again; recorded
+ *    from PWR_CSR ODRDY/ODSWRDY.
  *
  * Results are in `results` for the debugger; the LED stays on when
  * everything passes and flashes quickly when anything fails.
@@ -33,18 +33,14 @@
 
 #define NCFG	(2 * RCC_CLOCK_3V3_END)
 
-/* Over-drive (RM0390 5.4.1, 5.4.2); not defined by libopencm3's F4 pwr.h. */
-#define PWR_CSR_ODRDY		(1U << 16)
-#define PWR_CSR_ODSWRDY		(1U << 17)
-
 struct results {
 	uint32_t want_hz[NCFG];		/* ahb_frequency of the entry */
 	uint32_t hclk_hz[NCFG];		/* measured */
 	uint32_t usb_hz[NCFG];		/* from PLLCFGR */
 	uint32_t overdrive[NCFG];	/* ODRDY | ODSWRDY << 1 */
 	uint32_t clk_ok;		/* bit per entry: HSE 300 ppm, HSI 4% */
-	uint32_t usb_ok;		/* bit per entry: 48 MHz */
-	uint32_t od_ok;			/* bit per entry: over-drive on if > 168 MHz */
+	uint32_t usb_ok;		/* bit per entry: 48 MHz (<= 48 above 168 MHz) */
+	uint32_t od_ok;			/* bit per entry: over-drive on iff > 168 MHz */
 	uint32_t lse_ok;
 	uint32_t pass;
 	uint32_t done;
@@ -148,10 +144,11 @@ int main(void)
 		if ((uint64_t)d * 1000000U <= (uint64_t)c->ahb_frequency * tol_ppm) {
 			results.clk_ok |= 1U << i;
 		}
-		if (results.usb_hz[i] == 48000000U) {
+		if (c->ahb_frequency <= 168000000U ?
+		    results.usb_hz[i] == 48000000U : results.usb_hz[i] <= 48000000U) {
 			results.usb_ok |= 1U << i;
 		}
-		if (c->ahb_frequency <= 168000000U || results.overdrive[i] == 3) {
+		if (results.overdrive[i] == (c->ahb_frequency > 168000000U ? 3U : 0U)) {
 			results.od_ok |= 1U << i;
 		}
 	}
