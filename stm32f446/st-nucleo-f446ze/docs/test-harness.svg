@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="860" viewBox="0 0 1180 860" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<title>NUCLEO-F446ZE test harness: ST-LINK and user USB, and the jumper wires</title><rect width="1180" height="860" fill="#fff"/>
+<rect x="20" y="40" width="170" height="230" rx="10" fill="#eef2f7" stroke="#55606e" stroke-width="2"/>
+<text x="105" y="74" text-anchor="middle" font-size="18" font-weight="bold">Host PC</text><text x="105" y="94" text-anchor="middle" font-size="12" fill="#444">OpenOCD 0.12</text>
+<rect x="180" y="110" width="20" height="30" fill="#9aa5b1" stroke="#55606e"/><rect x="180" y="210" width="20" height="30" fill="#9aa5b1" stroke="#55606e"/>
+<rect x="300" y="40" width="560" height="760" rx="8" fill="#f7f7f2" stroke="#333" stroke-width="2"/>
+<rect x="300" y="40" width="560" height="150" rx="8" fill="#e3ecf6" stroke="#333" stroke-width="2"/>
+<text x="580" y="80" text-anchor="middle" font-size="16" font-weight="bold">ST-LINK/V2-1 (on board)</text>
+<text x="580" y="102" text-anchor="middle" font-size="12" fill="#444">SWD to the F446, 8 MHz MCO to PH0 (HSE bypass), VCP on USART3 PD8/PD9</text>
+<rect x="330" y="120" width="70" height="40" rx="4" fill="#c8ced6" stroke="#55606e" stroke-width="2"/><text x="365" y="145" text-anchor="middle" font-size="12" font-weight="bold">CN1</text>
+<path d="M200 125 C 260 125, 270 140, 330 140" stroke="#333" stroke-width="5" fill="none"/>
+<text x="20" y="295" font-size="12" fill="#333">CN1: ST-LINK, power, flashing,</text><text x="20" y="311" font-size="12" fill="#333">make results</text>
+<rect x="330" y="730" width="70" height="40" rx="4" fill="#c8ced6" stroke="#55606e" stroke-width="2"/><text x="365" y="755" text-anchor="middle" font-size="12" font-weight="bold">CN13</text>
+<path d="M200 225 C 260 225, 250 750, 330 750" stroke="#333" stroke-width="5" fill="none"/>
+<text x="20" y="700" font-size="12" fill="#333">CN13: user USB (OTG FS, PA11/PA12,</text><text x="20" y="716" font-size="12" fill="#333">VBUS to PA9). Plug in after CN1.</text>
+<rect x="520" y="400" width="120" height="120" fill="#444" stroke="#999" transform="rotate(45 580 460)"/>
+<text x="580" y="458" text-anchor="middle" font-size="12" fill="#eee">STM32F446ZE</text>
+<rect x="350" y="250" width="16" height="8" fill="#2ca02c"/><text x="374" y="258" font-size="11">LD1 PB0</text>
+<rect x="350" y="278" width="16" height="8" fill="#3070ff"/><text x="374" y="286" font-size="11">LD2 PB7</text>
+<rect x="350" y="306" width="16" height="8" fill="#d62728"/><text x="374" y="314" font-size="11">LD3 PB14</text>
+<rect x="350" y="350" width="70" height="26" rx="4" fill="#d8d8d8" stroke="#888"/><text x="385" y="368" text-anchor="middle" font-size="11" font-weight="bold">B1 PC13</text>
+<rect x="690" y="220" width="150" height="268" rx="4" fill="#222" stroke="#000"/>
+<text x="765" y="240" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">CN7 (Zio)</text>
+<circle cx="820" cy="264" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="268" font-size="12" fill="#fff"><tspan font-weight="bold">PB8</tspan> D15 (2)</text>
+<circle cx="820" cy="298" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="302" font-size="12" fill="#fff"><tspan font-weight="bold">PB15</tspan> D17 (3)</text>
+<circle cx="820" cy="332" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="336" font-size="12" fill="#fff"><tspan font-weight="bold">PB9</tspan> D14 (4)</text>
+<circle cx="820" cy="366" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="370" font-size="12" fill="#fff"><tspan font-weight="bold">PB13</tspan> D18 (5)</text>
+<circle cx="820" cy="400" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="404" font-size="12" fill="#fff"><tspan font-weight="bold">PA5</tspan> D13 (10)</text>
+<circle cx="820" cy="434" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="438" font-size="12" fill="#fff"><tspan font-weight="bold">PA6</tspan> D12 (12)</text>
+<circle cx="820" cy="468" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="472" font-size="12" fill="#fff"><tspan font-weight="bold">PA7</tspan> D11 (14)</text>
+<rect x="690" y="560" width="150" height="132" rx="4" fill="#222" stroke="#000"/>
+<text x="765" y="580" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">CN10 (Zio)</text>
+<circle cx="820" cy="604" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="608" font-size="12" fill="#fff"><tspan font-weight="bold">PC2</tspan> A7 (9)</text>
+<circle cx="820" cy="638" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="642" font-size="12" fill="#fff"><tspan font-weight="bold">PB10</tspan> D36 (32)</text>
+<circle cx="820" cy="672" r="9" fill="#d4a017" stroke="#000"/>
+<text x="700" y="676" font-size="12" fill="#fff"><tspan font-weight="bold">PB11</tspan> D35 (34)</text>
+<path d="M829 400 C 889 400, 889 366, 829 366" stroke="#2ca02c" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M829 434 C 979 434, 979 604, 829 604" stroke="#8e44ad" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M829 468 C 939 468, 939 298, 829 298" stroke="#e8701a" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M829 264 C 1079 264, 1079 638, 829 638" stroke="#e0a800" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M829 332 C 1029 332, 1029 672, 829 672" stroke="#1f77d0" stroke-width="4" fill="none" stroke-linecap="round"/>
+<text x="580" y="830" text-anchor="middle" font-size="12" fill="#666">NUCLEO-F446ZE (MB1137): wiring view, not to scale. Pin numbers per UM1974 Table 18.</text>
+<text x="20" y="360" font-size="14" font-weight="bold">Jumper wires (optional)</text>
+<line x1="20" y1="385" x2="55" y2="385" stroke="#e0a800" stroke-width="4"/>
+<text x="64" y="389" font-weight="bold">CN7-2 → CN10-32</text><text x="64" y="406" font-size="11" fill="#555">PB8–PB10</text><text x="64" y="421" font-size="11" fill="#555">I2C SCL; i2c-selftest</text>
+<line x1="20" y1="435" x2="55" y2="435" stroke="#e8701a" stroke-width="4"/>
+<text x="64" y="439" font-weight="bold">CN7-3 → CN7-14</text><text x="64" y="456" font-size="11" fill="#555">PB15–PA7</text><text x="64" y="471" font-size="11" fill="#555">SPI MOSI; spi-, adc-selftest</text>
+<line x1="20" y1="485" x2="55" y2="485" stroke="#1f77d0" stroke-width="4"/>
+<text x="64" y="489" font-weight="bold">CN7-4 → CN10-34</text><text x="64" y="506" font-size="11" fill="#555">PB9–PB11</text><text x="64" y="521" font-size="11" fill="#555">I2C SDA; i2c-selftest</text>
+<line x1="20" y1="535" x2="55" y2="535" stroke="#2ca02c" stroke-width="4"/>
+<text x="64" y="539" font-weight="bold">CN7-5 → CN7-10</text><text x="64" y="556" font-size="11" fill="#555">PB13–PA5</text><text x="64" y="571" font-size="11" fill="#555">SPI SCK; spi-, adc-selftest</text>
+<line x1="20" y1="585" x2="55" y2="585" stroke="#8e44ad" stroke-width="4"/>
+<text x="64" y="589" font-weight="bold">CN7-12 → CN10-9</text><text x="64" y="606" font-size="11" fill="#555">PA6–PC2</text><text x="64" y="621" font-size="11" fill="#555">SPI MISO; spi-, adc-selftest</text>
+</svg>

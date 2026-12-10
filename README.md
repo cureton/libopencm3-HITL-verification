@@ -18,6 +18,7 @@ after `BOARD` in that board's `board.mk`:
 |---|---|---|
 | STM32H503 | [`stm32h503/weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | RCC/USB, ADC, DAC, DMA, I2C, I3C, LPTIM, RTC, SPI, timers, USART |
 | STM32F411 | [`stm32f411/weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | RCC/USB (incl. VBUS sensing), ADC, DMA, I2C, RTC, SPI, timers, USART |
+| STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB (incl. VBUS sensing), ADC, CAN, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
 | STM32F103 | [`stm32f103/weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | RCC/USB, ADC, DMA, I2C, RTC, SPI, timers, USART |
 
 ## Layout
@@ -76,7 +77,7 @@ suggestions are examples; check that each one exposes USB and SWD.
 | Rank | Family | Typical parts | Use | Board here | Hardware |
 |---|---|---|---|---|---|
 | 1 | STM32F1 | F103C8/CB | Most used: original target, Blue Pill boards, Black Magic Probe | [`weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | Have |
-| 2 | STM32F4 | F401, F411, F407 | Very common: Black Pill, Discovery boards | [`weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | Have |
+| 2 | STM32F4 | F401, F411, F407, F446 | Very common: Black Pill, Discovery and Nucleo boards | [`weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md), [`st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | Have |
 | 3 | STM32F0 | F042, F072 | Common for crystal-less USB devices | — | **Order** (e.g. Nucleo-F072RB) |
 | 4 | STM32L4 | L432, L476 | Common in low-power designs | — | **Order** (e.g. Nucleo-L476RG) |
 | 5 | STM32L0 | L053, L073 | Low-power, smaller user base | — | Order later (e.g. Nucleo-L053R8) |
