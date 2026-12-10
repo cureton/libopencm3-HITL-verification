@@ -5,14 +5,17 @@
  *
  * Wires (README, "Test harness"): CN7-2 to CN10-32 (PB8-PB10), CN7-3 to
  * CN7-14 (PB15-PA7), CN7-4 to CN10-34 (PB9-PB11), CN7-5 to CN7-10
- * (PB13-PA5), CN7-12 to CN10-9 (PA6-PC2); and CN13 (user USB) plugged
- * into the host, which puts VBUS on PA9.
+ * (PB13-PA5), CN7-12 to CN10-9 (PA6-PC2); and CN13 (user USB) either
+ * cabled to the PC, which puts VBUS on PA9, or fitted with an OTG adapter
+ * and a USB stick for usb-host-msc-selftest, which grounds ID (PA10).
  *
  * Each wire end is driven high and low while every other listed pin is
  * pulled down and then up: the wire's other end must follow all four times
  * (firm), and no other pin may (a short, or a wire on the wrong pin).
  * Pins the README says to leave free are listed too, sensed only.
- * PA9 (VBUS from CN13) is only read, with its pull-down: it must be high.
+ * PA10 (ID) is read with its pull-up: low means the OTG adapter, and VBUS
+ * is not checked (this test never switches it on). Otherwise PA9 (VBUS
+ * from the PC) is read with its pull-down and must be high.
  *
  * `make results` prints `results`; `report` says it in words, e.g.
  * "PA5-PB13 ok; PA6-PB14 OPEN; SHORT PA7/PB8; FAIL". OPEN: no link;
@@ -30,9 +33,11 @@
 /*
  * ROLE_WIRE: a jumper end, driven and sensed. ROLE_FREE: a pin the README
  * says to leave free, only sensed (a wire found on it is on the wrong
- * pin). ROLE_VBUS: +5 V USB VBUS, only ever an input.
+ * pin). ROLE_VBUS: +5 V USB VBUS, only ever an input. ROLE_ID: a USB ID
+ * pin, read with a pull-up: low means an OTG adapter, so the USB port is
+ * set up as a host and VBUS is not expected.
  */
-enum role { ROLE_WIRE, ROLE_FREE, ROLE_VBUS };
+enum role { ROLE_WIRE, ROLE_FREE, ROLE_VBUS, ROLE_ID };
 
 enum pull { PULL_DOWN, PULL_UP, PULL_NONE };
 
@@ -70,6 +75,7 @@ static const struct pin pins[] = {
 	{ GPIOD, GPIO0, ROLE_FREE, "PD0" },
 	{ GPIOG, GPIO14, ROLE_FREE, "PG14" },
 	{ GPIOA, GPIO9, ROLE_VBUS, "PA9" },
+	{ GPIOA, GPIO10, ROLE_ID, "PA10" },
 };
 
 static const struct wire wires[] = {
@@ -125,6 +131,7 @@ struct results {
 	uint32_t weak[NPIN];	/* bit j: pin j followed only against one pull */
 	uint32_t shorts;	/* bit per pin seen in an unexpected link */
 	uint32_t vbus_ok;	/* VBUS pin high with its pull-down (if any) */
+	uint32_t otg_adapter;	/* ID pin low: USB set up as host instead */
 	char report[320];	/* the same, in words */
 	uint32_t pass;
 	uint32_t done;
@@ -191,7 +198,7 @@ static void drive(unsigned i)
 		uint32_t m = 0;
 
 		for (unsigned j = 0; j < NPIN; j++) {
-			if (j != i && pins[j].role != ROLE_VBUS && pin_get(&pins[j]) == hi) {
+			if (j != i && pins[j].role <= ROLE_FREE && pin_get(&pins[j]) == hi) {
 				m |= 1U << j;
 			}
 		}
@@ -213,8 +220,20 @@ int main(void)
 		pin_input(&pins[i], PULL_NONE);
 	}
 
-	results.vbus_ok = true;
+	bool otg = false;
+
 	for (unsigned i = 0; i < NPIN; i++) {
+		if (pins[i].role == ROLE_ID) {
+			pin_input(&pins[i], PULL_UP);
+			settle();
+			otg = otg || !pin_get(&pins[i]);
+			pin_input(&pins[i], PULL_NONE);
+		}
+	}
+	results.otg_adapter = otg;
+
+	results.vbus_ok = true;
+	for (unsigned i = 0; i < NPIN && !otg; i++) {
 		if (pins[i].role == ROLE_VBUS) {
 			pin_input(&pins[i], PULL_DOWN);
 			settle();
@@ -260,7 +279,10 @@ int main(void)
 		}
 	}
 	for (unsigned i = 0; i < NPIN; i++) {
-		if (pins[i].role == ROLE_VBUS) {
+		if (pins[i].role == ROLE_ID && otg) {
+			report_add(pins[i].name);
+			report_add(" ID low: OTG adapter (USB host setup); ");
+		} else if (pins[i].role == ROLE_VBUS && !otg) {
 			report_add(pins[i].name);
 			report_add(results.vbus_ok ? " VBUS ok; " : " VBUS LOW; ");
 		}

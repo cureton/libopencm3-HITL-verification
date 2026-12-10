@@ -27,9 +27,11 @@
 /*
  * ROLE_WIRE: a jumper end, driven and sensed. ROLE_FREE: a pin the README
  * says to leave free, only sensed (a wire found on it is on the wrong
- * pin). ROLE_VBUS: +5 V USB VBUS, only ever an input.
+ * pin). ROLE_VBUS: +5 V USB VBUS, only ever an input. ROLE_ID: a USB ID
+ * pin, read with a pull-up: low means an OTG adapter, so the USB port is
+ * set up as a host and VBUS is not expected.
  */
-enum role { ROLE_WIRE, ROLE_FREE, ROLE_VBUS };
+enum role { ROLE_WIRE, ROLE_FREE, ROLE_VBUS, ROLE_ID };
 
 enum pull { PULL_DOWN, PULL_UP, PULL_NONE };
 
@@ -125,6 +127,7 @@ struct results {
 	uint32_t weak[NPIN];	/* bit j: pin j followed only against one pull */
 	uint32_t shorts;	/* bit per pin seen in an unexpected link */
 	uint32_t vbus_ok;	/* VBUS pin high with its pull-down (if any) */
+	uint32_t otg_adapter;	/* ID pin low: USB set up as host instead */
 	char report[320];	/* the same, in words */
 	uint32_t pass;
 	uint32_t done;
@@ -191,7 +194,7 @@ static void drive(unsigned i)
 		uint32_t m = 0;
 
 		for (unsigned j = 0; j < NPIN; j++) {
-			if (j != i && pins[j].role != ROLE_VBUS && pin_get(&pins[j]) == hi) {
+			if (j != i && pins[j].role <= ROLE_FREE && pin_get(&pins[j]) == hi) {
 				m |= 1U << j;
 			}
 		}
@@ -213,8 +216,20 @@ int main(void)
 		pin_input(&pins[i], PULL_NONE);
 	}
 
-	results.vbus_ok = true;
+	bool otg = false;
+
 	for (unsigned i = 0; i < NPIN; i++) {
+		if (pins[i].role == ROLE_ID) {
+			pin_input(&pins[i], PULL_UP);
+			settle();
+			otg = otg || !pin_get(&pins[i]);
+			pin_input(&pins[i], PULL_NONE);
+		}
+	}
+	results.otg_adapter = otg;
+
+	results.vbus_ok = true;
+	for (unsigned i = 0; i < NPIN && !otg; i++) {
 		if (pins[i].role == ROLE_VBUS) {
 			pin_input(&pins[i], PULL_DOWN);
 			settle();
@@ -260,7 +275,10 @@ int main(void)
 		}
 	}
 	for (unsigned i = 0; i < NPIN; i++) {
-		if (pins[i].role == ROLE_VBUS) {
+		if (pins[i].role == ROLE_ID && otg) {
+			report_add(pins[i].name);
+			report_add(" ID low: OTG adapter (USB host setup); ");
+		} else if (pins[i].role == ROLE_VBUS && !otg) {
 			report_add(pins[i].name);
 			report_add(results.vbus_ok ? " VBUS ok; " : " VBUS LOW; ");
 		}
