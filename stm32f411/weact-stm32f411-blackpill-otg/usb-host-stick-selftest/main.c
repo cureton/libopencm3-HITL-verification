@@ -6,10 +6,9 @@
  * the stick. The same test as the F446's, on the older OTG core (Synopsys
  * 2.81a against the F446's 3.20a).
  *
- * libopencm3 has no USB host stack, only the OTG core's host register
- * definitions (usb/dwc/otg_common.h, otg_fs.h), so this test carries a
- * minimal polled host (slave mode, no DMA) built on those definitions,
- * plus USB mass-storage bulk-only transport and a few SCSI commands:
+ * libopencm3 has no USB host stack: the host is the out-of-tree DWC host
+ * driver (oot-drivers/dwc-host), with USB mass-storage bulk-only
+ * transport and a few SCSI commands from app-test-lib/usb-host-msc:
  *
  *  1. VBUS: this board has no VBUS switch, ID pin or overcurrent flag;
  *     VBUS is on whenever the board is powered. PA9 (wired to 5V) must
@@ -44,27 +43,10 @@
 #include <libopencm3/stm32/rcc.h>
 #include <libopencm3/usb/dwc/otg_fs.h>
 #include "board.h"
+#include "dwc-host/dwc_host.h"
+#include "usb-host-msc.h"
 
-/*
- * Field shifts libopencm3 doesn't define for the host registers (it has
- * the masks only): HCCHAR device address (22), endpoint number (11), HCTSIZ
- * packet count (19), GNPTXSTS queue space (16).
- */
-#define HCCHAR_DAD(a)		(((uint32_t)(a) << 22) & OTG_HCCHAR_DAD_MASK)
-#define HCCHAR_EPNUM(e)		(((uint32_t)(e) << 11) & OTG_HCCHAR_EPNUM_MASK)
-#define HCTSIZ_PKTCNT(n)	(((uint32_t)(n) << 19) & OTG_HCTSIZ_PKTCNT_MASK)
-#define HCTSIZ_DPID_SETUP	OTG_HCTSIZ_DPID_MDATA	/* "MDATA/SETUP" */
-#define GNPTXSTS_QSAV(s)	(((s) >> 16) & 0xFFU)
-#define GNPTXSTS_FSAV(s)	((s) & 0xFFFFU)
-#define GRXSTSP_CHNUM(s)	((s) & OTG_GRXSTSP_EPNUM_MASK)	/* host: channel */
-#define GRXSTSP_BCNT(s)		(((s) & OTG_GRXSTSP_BCNT_MASK) >> 4)
-/* HPRT bits that are cleared (or, for PENA, the port disabled) by writing 1. */
-#define HPRT_W1C		(OTG_HPRT_PENA | OTG_HPRT_PCDET | OTG_HPRT_PENCHNG | \
-				 OTG_HPRT_POCCHNG)
-
-/* Channels: 0 control OUT, 1 control IN, 2 bulk OUT, 3 bulk IN. */
-#define CH_CTRL_OUT	0
-#define CH_CTRL_IN	1
+/* Host channels: 0 and 1 are the driver's, for control transfers. */
 #define CH_BULK_OUT	2
 #define CH_BULK_IN	3
 
@@ -77,8 +59,6 @@ enum stage {
 	ST_DEV_DESC, ST_CONF_DESC, ST_NO_MSC, ST_SET_CONFIG, ST_INQUIRY,
 	ST_UNIT_READY, ST_CAPACITY, ST_READ0, ST_THROUGHPUT, ST_DONE
 };
-
-enum xfer { X_OK, X_STALL, X_ERROR, X_TIMEOUT };
 
 enum {
 	OK_VBUS, OK_PORT, OK_ENUM, OK_MSC, OK_INQUIRY, OK_READY,
@@ -117,10 +97,7 @@ struct results {
 volatile struct results results;
 
 static uint8_t buf[TPUT_CHUNK] __attribute__((aligned(4)));
-static uint32_t bulk_pid_out = OTG_HCTSIZ_DPID_DATA0;
-static uint32_t bulk_pid_in = OTG_HCTSIZ_DPID_DATA0;
-static uint32_t tag = 1;
-static uint8_t dev_addr;		/* 0 until SET_ADDRESS succeeds */
+static struct host_msc msd = { .ch_out = CH_BULK_OUT, .ch_in = CH_BULK_IN };
 
 static uint32_t cycles_since(uint32_t start)
 {
@@ -136,18 +113,6 @@ static void delay_ms(uint32_t ms)
 	}
 }
 
-static bool wait_ms(volatile uint32_t *reg, uint32_t mask, uint32_t want, uint32_t ms)
-{
-	const uint32_t start = dwt_read_cycle_counter();
-
-	while ((*reg & mask) != want) {
-		if (cycles_since(start) > ms * (rcc_ahb_frequency / 1000U)) {
-			return false;
-		}
-	}
-	return true;
-}
-
 /* ---- Core and port ---- */
 
 static bool core_init(void)
@@ -155,303 +120,38 @@ static bool core_init(void)
 	rcc_periph_clock_enable(RCC_OTGFS);
 	gpio_mode_setup(GPIOA, GPIO_MODE_AF, GPIO_PUPD_NONE, GPIO11 | GPIO12);
 	gpio_set_af(GPIOA, GPIO_AF10, GPIO11 | GPIO12);
+	const bool ok = dwc_host_init();
 
-	OTG_FS_GUSBCFG |= OTG_GUSBCFG_PHYSEL;
-	if (!wait_ms(&OTG_FS_GRSTCTL, OTG_GRSTCTL_AHBIDL, OTG_GRSTCTL_AHBIDL, 100)) {
-		return false;
-	}
-	OTG_FS_GRSTCTL |= OTG_GRSTCTL_CSRST;
-	if (!wait_ms(&OTG_FS_GRSTCTL, OTG_GRSTCTL_CSRST, 0, 100)) {
-		return false;
-	}
-	delay_ms(1);
-	results.gsnpsid = MMIO32(USB_OTG_FS_BASE + 0x040);
-
-	/*
-	 * Transceiver on; no VBUS sensing in host mode (VBUS is ours). This
-	 * older core has no VBDEN: NOVBUSSENS turns sensing off.
-	 */
-	OTG_FS_GCCFG = OTG_GCCFG_PWRDWN | OTG_GCCFG_NOVBUSSENS;
-	OTG_FS_GUSBCFG = (OTG_FS_GUSBCFG & ~(OTG_GUSBCFG_FDMOD | OTG_GUSBCFG_FHMOD)) |
-			 OTG_GUSBCFG_FHMOD;
-	/*
-	 * RM: forced host mode takes effect after at least 25 ms. Poll for it:
-	 * the F411's 2.81a core took 61 ms, longer than a fixed 50 ms wait.
-	 */
-	const uint32_t t_mode = dwt_read_cycle_counter();
-
-	if (!wait_ms(&OTG_FS_GINTSTS, OTG_GINTSTS_CMOD, OTG_GINTSTS_CMOD, 200)) {
-		return false;
-	}
-	results.host_mode_ms = cycles_since(t_mode) / (rcc_ahb_frequency / 1000U);
-	OTG_FS_PCGCCTL = 0;
-
-	/* Full/low-speed only, 48 MHz PHY clock, 1 ms frames. */
-	OTG_FS_HCFG = OTG_HCFG_FSLSS | OTG_HCFG_FSLSPCS_48MHz;
-	OTG_FS_HFIR = 48000;
-
-	/* FIFO RAM is 320 words: RX 128, non-periodic TX 96, periodic TX 96. */
-	OTG_FS_GRXFSIZ = 128;
-	OTG_FS_GNPTXFSIZ = (96U << 16) | 128U;
-	OTG_FS_HPTXFSIZ = (96U << 16) | 224U;
-	OTG_FS_GRSTCTL = OTG_GRSTCTL_TXFFLSH | OTG_GRSTCTL_TXFNUM_ALL;
-	if (!wait_ms(&OTG_FS_GRSTCTL, OTG_GRSTCTL_TXFFLSH, 0, 10)) {
-		return false;
-	}
-	OTG_FS_GRSTCTL = OTG_GRSTCTL_RXFFLSH;
-	if (!wait_ms(&OTG_FS_GRSTCTL, OTG_GRSTCTL_RXFFLSH, 0, 10)) {
-		return false;
-	}
-	for (unsigned ch = 0; ch < 8; ch++) {
-		OTG_FS_HCINT(ch) = 0x7FF;
-		OTG_FS_HCINTMSK(ch) = 0;
-	}
-	OTG_FS_GINTSTS = 0xFFFFFFFF;
-
-	/* Port power (the core's view; VBUS itself is the board's 5V rail). */
-	OTG_FS_HPRT = (OTG_FS_HPRT & ~HPRT_W1C) | OTG_HPRT_PPWR;
-	return true;
+	results.gsnpsid = dwc_host.gsnpsid;
+	results.host_mode_ms = dwc_host.host_mode_ms;
+	return ok;
 }
 
+/* Wait for a device (first time), reset the port, check full speed. */
 static bool port_up(void)
 {
-	if (!wait_ms(&OTG_FS_HPRT, OTG_HPRT_PCSTS, OTG_HPRT_PCSTS, 3000)) {
+	const enum dwc_port r = dwc_host_port_up();
+
+	results.hprt = dwc_host.hprt;
+	results.speed = dwc_host.speed;
+	if (r == DWC_PORT_NO_DEVICE) {
 		results.stage = ST_CONNECT;
-		return false;
-	}
-	delay_ms(200);	/* connect debounce (USB 2.0: 100 ms) */
-	OTG_FS_HPRT = (OTG_FS_HPRT & ~HPRT_W1C) | OTG_HPRT_PRST;
-	delay_ms(15);
-	OTG_FS_HPRT = OTG_FS_HPRT & ~(HPRT_W1C | OTG_HPRT_PRST);
-	if (!wait_ms(&OTG_FS_HPRT, OTG_HPRT_PENA, OTG_HPRT_PENA, 200)) {
+	} else if (r == DWC_PORT_NOT_ENABLED) {
 		results.stage = ST_PORT_ENABLE;
-		results.hprt = OTG_FS_HPRT;
-		return false;
 	}
-	results.hprt = OTG_FS_HPRT;
-	results.speed = (results.hprt & OTG_HPRT_PSPD_MASK) >> 17;
-	/* Clear the change flags (not PENA: writing 1 disables the port). */
-	OTG_FS_HPRT = (OTG_FS_HPRT & ~HPRT_W1C) | OTG_HPRT_PCDET | OTG_HPRT_PENCHNG;
-	delay_ms(20);	/* reset recovery */
-	return results.speed == 1;
+	host_msc_reset_toggles(&msd);
+	return r == DWC_PORT_UP;
 }
 
-/* ---- Channels ---- */
-
-/* Halt a channel and wait for it, draining the RX FIFO meanwhile. */
-static void halt(unsigned ch)
+/* A string by index (0: none), US English. */
+static void get_string(uint8_t index, volatile char *out, unsigned size)
 {
-	OTG_FS_HCCHAR(ch) |= OTG_HCCHAR_CHDIS | OTG_HCCHAR_CHENA;
-	const uint32_t start = dwt_read_cycle_counter();
-
-	while (!(OTG_FS_HCINT(ch) & OTG_HCINT_CHH)) {
-		if (OTG_FS_GINTSTS & OTG_GINTSTS_RXFLVL) {
-			const uint32_t st = OTG_FS_GRXSTSP;
-			const uint32_t n = (GRXSTSP_BCNT(st) + 3) / 4;
-			volatile uint32_t *fifo = OTG_FS_FIFO(0);
-
-			for (uint32_t i = 0; i < n; i++) {
-				(void)*fifo;
-			}
-		}
-		if (cycles_since(start) > rcc_ahb_frequency / 100) {
-			break;
-		}
-	}
-	OTG_FS_HCINT(ch) = 0x7FF;
-}
-
-static void channel_start(unsigned ch, uint8_t ep, bool in, uint32_t type,
-			  uint16_t mps, uint32_t size, uint32_t pkts, uint32_t pid)
-{
-	OTG_FS_HCINT(ch) = 0x7FF;
-	OTG_FS_HCTSIZ(ch) = size | HCTSIZ_PKTCNT(pkts) | pid;
-	OTG_FS_HCCHAR(ch) = mps | HCCHAR_EPNUM(ep) |
-			    (in ? OTG_HCCHAR_EPDIR_IN : OTG_HCCHAR_EPDIR_OUT) |
-			    type | HCCHAR_DAD(dev_addr) |
-			    OTG_HCCHAR_MCNT_1 | OTG_HCCHAR_CHENA;
-}
-
-static enum xfer status_of(uint32_t hcint)
-{
-	results.last_hcint = hcint;
-	return (hcint & OTG_HCINT_STALL) ? X_STALL : X_ERROR;
-}
-
-/*
- * OUT transfer of len bytes (len <= mps: SETUPs and CBWs), retried on NAK.
- * *pid in: the PID to send; out: the next one.
- */
-static enum xfer xfer_out(unsigned ch, uint8_t ep, uint32_t type, uint16_t mps,
-			  const void *data, uint32_t len, uint32_t *pid)
-{
-	const uint32_t start = dwt_read_cycle_counter();
-
-	for (;;) {
-		channel_start(ch, ep, false, type, mps, len, 1, *pid);
-		if (len) {
-			const uint32_t words = (len + 3) / 4;
-
-			while (GNPTXSTS_FSAV(OTG_FS_GNPTXSTS) < words) {
-				continue;
-			}
-			volatile uint32_t *fifo = OTG_FS_FIFO(ch);
-			const uint8_t *p = data;
-
-			for (uint32_t i = 0; i < words; i++) {
-				uint32_t w = 0;
-
-				memcpy(&w, p + 4 * i, (len - 4 * i) < 4 ? len - 4 * i : 4);
-				*fifo = w;
-			}
-		}
-		uint32_t hcint;
-
-		do {
-			hcint = OTG_FS_HCINT(ch);
-			if (cycles_since(start) > rcc_ahb_frequency) {	/* 1 s */
-				halt(ch);
-				results.last_hcint = hcint;
-				return X_TIMEOUT;
-			}
-		} while (!(hcint & (OTG_HCINT_XFRC | OTG_HCINT_NAK | OTG_HCINT_STALL |
-				    OTG_HCINT_TXERR | OTG_HCINT_DTERR | OTG_HCINT_FRMOR)));
-		if (hcint & OTG_HCINT_XFRC) {
-			*pid = OTG_FS_HCTSIZ(ch) & OTG_HCTSIZ_DPID_MASK;
-			halt(ch);
-			return X_OK;
-		}
-		halt(ch);
-		if (!(hcint & OTG_HCINT_NAK)) {
-			return status_of(hcint);
-		}
-		results.naks++;	/* NAK: send the same packet again */
-	}
-}
-
-/*
- * IN transfer of up to len bytes; returns the count received in *got.
- * Ends on a short packet or when len bytes have arrived. NAKs re-arm the
- * channel.
- */
-static enum xfer xfer_in(unsigned ch, uint8_t ep, uint32_t type, uint16_t mps,
-			 void *data, uint32_t len, uint32_t *got, uint32_t *pid)
-{
-	const uint32_t pkts = len ? (len + mps - 1) / mps : 1;
-	const uint32_t start = dwt_read_cycle_counter();
-	uint8_t *p = data;
-	uint32_t n = 0;
-
-	channel_start(ch, ep, true, type, mps, pkts * mps, pkts, *pid);
-	for (;;) {
-		if (OTG_FS_GINTSTS & OTG_GINTSTS_RXFLVL) {
-			const uint32_t st = OTG_FS_GRXSTSP;
-			const uint32_t bcnt = GRXSTSP_BCNT(st);
-			volatile uint32_t *fifo = OTG_FS_FIFO(0);
-
-			if ((st & OTG_GRXSTSP_PKTSTS_MASK) == OTG_GRXSTSP_PKTSTS_IN &&
-			    GRXSTSP_CHNUM(st) == ch) {
-				for (uint32_t i = 0; i < bcnt; i += 4) {
-					const uint32_t w = *fifo;
-					const uint32_t k = bcnt - i < 4 ? bcnt - i : 4;
-
-					if (n + i + k <= len) {
-						memcpy(p + n + i, &w, k);
-					}
-				}
-				n += bcnt;
-				/* More packets due: re-enable the channel (slave mode). */
-				if (bcnt == mps && (OTG_FS_HCTSIZ(ch) & OTG_HCTSIZ_PKTCNT_MASK)) {
-					OTG_FS_HCCHAR(ch) = (OTG_FS_HCCHAR(ch) & ~OTG_HCCHAR_CHDIS) |
-							    OTG_HCCHAR_CHENA;
-				}
-			} else {
-				for (uint32_t i = 0; i < bcnt; i += 4) {
-					(void)*fifo;
-				}
-			}
-		}
-		const uint32_t hcint = OTG_FS_HCINT(ch);
-
-		if (hcint & OTG_HCINT_XFRC) {
-			*pid = OTG_FS_HCTSIZ(ch) & OTG_HCTSIZ_DPID_MASK;
-			halt(ch);
-			*got = n > len ? len : n;
-			return X_OK;
-		}
-		if (hcint & OTG_HCINT_NAK) {
-			OTG_FS_HCINT(ch) = OTG_HCINT_NAK;
-			results.naks++;
-			OTG_FS_HCCHAR(ch) = (OTG_FS_HCCHAR(ch) & ~OTG_HCCHAR_CHDIS) |
-					    OTG_HCCHAR_CHENA;
-		}
-		if (hcint & (OTG_HCINT_STALL | OTG_HCINT_TXERR | OTG_HCINT_DTERR |
-			     OTG_HCINT_BBERR | OTG_HCINT_FRMOR)) {
-			halt(ch);
-			*got = n;
-			return status_of(hcint);
-		}
-		if (cycles_since(start) > rcc_ahb_frequency * 2) {	/* 2 s */
-			halt(ch);
-			results.last_hcint = hcint;
-			*got = n;
-			return X_TIMEOUT;
-		}
+	if (index) {
+		(void)dwc_host_get_string(index, 0x0409, out, size);
 	}
 }
 
 /* ---- Control transfers ---- */
-
-static enum xfer control(uint8_t bm, uint8_t req, uint16_t value, uint16_t index,
-			 void *data, uint16_t len, uint32_t *got)
-{
-	const uint8_t setup[8] = { bm, req, value & 0xFF, value >> 8,
-				   index & 0xFF, index >> 8, len & 0xFF, len >> 8 };
-	const uint16_t mps = results.mps0 ? results.mps0 : 8;
-	uint32_t pid = HCTSIZ_DPID_SETUP;
-	uint32_t n = 0;
-	enum xfer r;
-
-	r = xfer_out(CH_CTRL_OUT, 0, OTG_HCCHAR_EPTYP_CONTROL, mps, setup, 8, &pid);
-	if (r != X_OK) {
-		return r;
-	}
-	pid = OTG_HCTSIZ_DPID_DATA1;
-	if (len && (bm & 0x80)) {
-		r = xfer_in(CH_CTRL_IN, 0, OTG_HCCHAR_EPTYP_CONTROL, mps, data, len, &n, &pid);
-		if (r != X_OK) {
-			return r;
-		}
-		pid = OTG_HCTSIZ_DPID_DATA1;
-		r = xfer_out(CH_CTRL_OUT, 0, OTG_HCCHAR_EPTYP_CONTROL, mps, NULL, 0, &pid);
-	} else {
-		uint32_t z;
-
-		r = xfer_in(CH_CTRL_IN, 0, OTG_HCCHAR_EPTYP_CONTROL, mps, NULL, 0, &z, &pid);
-	}
-	if (got) {
-		*got = n;
-	}
-	return r;
-}
-
-static bool get_string(uint8_t index, volatile char *out, unsigned size)
-{
-	uint8_t s[64];
-	uint32_t n;
-
-	if (!index || control(0x80, 6, 0x0300 | index, 0x0409, s, sizeof(s), &n) != X_OK ||
-	    n < 2) {
-		return false;
-	}
-	unsigned k = 0;
-
-	for (unsigned i = 2; i + 1 < n && i < s[0] && k + 1 < size; i += 2) {
-		out[k++] = (s[i + 1] || s[i] < 0x20 || s[i] > 0x7E) ? '?' : (char)s[i];
-	}
-	out[k] = '\0';
-	return true;
-}
 
 static bool enumerate(void)
 {
@@ -459,21 +159,21 @@ static bool enumerate(void)
 	uint32_t n;
 
 	results.stage = ST_DEV_DESC8;
-	results.mps0 = 8;
-	if (control(0x80, 6, 0x0100, 0, d, 8, &n) != X_OK || n < 8) {
+	dwc_host.mps0 = 8;
+	if (dwc_host_control(0x80, 6, 0x0100, 0, d, 8, &n) != DWC_OK || n < 8) {
 		return false;
 	}
-	results.mps0 = d[7];
+	dwc_host.mps0 = d[7];
 
 	results.stage = ST_SET_ADDRESS;
-	if (control(0x00, 5, DEV_ADDR, 0, NULL, 0, NULL) != X_OK) {
+	if (dwc_host_control(0x00, 5, DEV_ADDR, 0, NULL, 0, NULL) != DWC_OK) {
 		return false;
 	}
-	dev_addr = DEV_ADDR;
+	dwc_host.addr = DEV_ADDR;
 	delay_ms(10);
 
 	results.stage = ST_DEV_DESC;
-	if (control(0x80, 6, 0x0100, 0, d, 18, &n) != X_OK || n != 18 || d[1] != 1) {
+	if (dwc_host_control(0x80, 6, 0x0100, 0, d, 18, &n) != DWC_OK || n != 18 || d[1] != 1) {
 		return false;
 	}
 	results.bcd_usb = d[2] | d[3] << 8;
@@ -482,7 +182,7 @@ static bool enumerate(void)
 	const uint8_t i_manuf = d[14], i_product = d[15], i_serial = d[16];
 
 	results.stage = ST_CONF_DESC;
-	if (control(0x80, 6, 0x0200, 0, d, 9, &n) != X_OK || n != 9) {
+	if (dwc_host_control(0x80, 6, 0x0200, 0, d, 9, &n) != DWC_OK || n != 9) {
 		return false;
 	}
 	uint16_t total = d[2] | d[3] << 8;
@@ -490,135 +190,37 @@ static bool enumerate(void)
 	if (total > sizeof(d)) {
 		total = sizeof(d);
 	}
-	if (control(0x80, 6, 0x0200, 0, d, total, &n) != X_OK || n != total) {
+	if (dwc_host_control(0x80, 6, 0x0200, 0, d, total, &n) != DWC_OK || n != total) {
 		return false;
 	}
 	results.config_value = d[5];
 	/* Strings before the class check, so any device is named. */
-	(void)get_string(i_manuf, results.manufacturer, sizeof(results.manufacturer));
-	(void)get_string(i_product, results.product, sizeof(results.product));
-	(void)get_string(i_serial, results.serial, sizeof(results.serial));
+	get_string(i_manuf, results.manufacturer, sizeof(results.manufacturer));
+	get_string(i_product, results.product, sizeof(results.product));
+	get_string(i_serial, results.serial, sizeof(results.serial));
 
-	/* The first mass-storage, SCSI, bulk-only interface and its bulk pair. */
+	/* The first mass-storage (SCSI, bulk-only) interface and its bulk pair. */
 	results.stage = ST_NO_MSC;
-	bool in_msc = false, found = false;
+	const bool found = host_msc_find(&msd, d, n);
 
-	for (unsigned i = 0; i + 1 < n && d[i] >= 2; i += d[i]) {
-		if (d[i + 1] == 4) {	/* interface */
-			if (found) {
-				break;
-			}
-			in_msc = d[i + 5] == 8 && d[i + 6] == 6 && d[i + 7] == 0x50;
-			if (in_msc) {
-				results.msc_iface = d[i + 2];
-			}
-		} else if (d[i + 1] == 5 && in_msc && (d[i + 3] & 3) == 2) {	/* bulk */
-			const uint16_t mps = d[i + 4] | d[i + 5] << 8;
-
-			if (d[i + 2] & 0x80) {
-				results.ep_in = d[i + 2] & 0x0F;
-				results.mps_in = mps;
-			} else {
-				results.ep_out = d[i + 2] & 0x0F;
-				results.mps_out = mps;
-			}
-			found = results.ep_in && results.ep_out;
-		}
-	}
+	results.msc_iface = msd.iface;
+	results.ep_in = msd.ep_in;
+	results.ep_out = msd.ep_out;
+	results.mps_in = msd.mps_in;
+	results.mps_out = msd.mps_out;
 	if (!found) {
 		return false;
 	}
 
 	results.stage = ST_SET_CONFIG;
-	if (control(0x00, 9, results.config_value, 0, NULL, 0, NULL) != X_OK) {
+	if (dwc_host_control(0x00, 9, results.config_value, 0, NULL, 0, NULL) != DWC_OK) {
 		return false;
 	}
 	results.ok |= 1U << OK_ENUM;
 	return true;
 }
 
-/* ---- Bulk-only transport ---- */
-
-static enum xfer bulk_out(const void *data, uint32_t len)
-{
-	return xfer_out(CH_BULK_OUT, results.ep_out, OTG_HCCHAR_EPTYP_BULK,
-			results.mps_out, data, len, &bulk_pid_out);
-}
-
-static enum xfer bulk_in(void *data, uint32_t len, uint32_t *got)
-{
-	return xfer_in(CH_BULK_IN, results.ep_in, OTG_HCCHAR_EPTYP_BULK,
-		       results.mps_in, data, len, got, &bulk_pid_in);
-}
-
-/* One SCSI command, data in only; true when the CSW says passed. */
-static bool scsi_in(const uint8_t *cdb, uint8_t cdb_len, void *data, uint32_t len,
-		    uint32_t *got)
-{
-	uint8_t cbw[31] = { 'U', 'S', 'B', 'C' };
-	uint8_t csw[64];
-	uint32_t n = 0, cn = 0;
-
-	tag++;
-	memcpy(&cbw[4], &tag, 4);
-	memcpy(&cbw[8], &len, 4);
-	cbw[12] = len ? 0x80 : 0x00;
-	cbw[13] = 0;		/* LUN */
-	cbw[14] = cdb_len;
-	memcpy(&cbw[15], cdb, cdb_len);
-
-	if (bulk_out(cbw, sizeof(cbw)) != X_OK) {
-		return false;
-	}
-	if (len && bulk_in(data, len, &n) != X_OK) {
-		return false;
-	}
-	if (got) {
-		*got = n;
-	}
-	if (bulk_in(csw, 13, &cn) != X_OK || cn != 13 || memcmp(csw, "USBS", 4) != 0 ||
-	    memcmp(&csw[4], &tag, 4) != 0) {
-		return false;
-	}
-	return csw[12] == 0;
-}
-
-static void request_sense(void)
-{
-	const uint8_t cdb[6] = { 0x03, 0, 0, 0, 18, 0 };
-	uint8_t s[18];
-	uint32_t n;
-
-	if (scsi_in(cdb, 6, s, sizeof(s), &n) && n >= 14) {
-		results.sense = (uint32_t)(s[2] & 0x0F) << 16 | s[12] << 8 | s[13];
-	}
-}
-
-static bool read10(uint32_t lba, uint16_t count, void *data)
-{
-	const uint8_t cdb[10] = { 0x28, 0, lba >> 24, lba >> 16, lba >> 8, lba, 0,
-				  count >> 8, count & 0xFF, 0 };
-	const uint32_t len = (uint32_t)count * results.block_size;
-	uint32_t n;
-
-	return scsi_in(cdb, 10, data, len, &n) && n == len;
-}
-
-/* INQUIRY text: printable ASCII, padding (spaces or NULs) trimmed. */
-static void copy_text(volatile char *out, const uint8_t *in, unsigned n)
-{
-	unsigned end = 0;
-
-	for (unsigned i = 0; i < n; i++) {
-		const uint8_t c = in[i];
-
-		out[i] = (c >= 0x20 && c <= 0x7E) ? (char)c : (c ? '?' : ' ');
-		if (out[i] != ' ') {
-			end = i + 1;
-		}
-	}
-	out[end] = '\0';
-}
+/* ---- Mass storage ---- */
 
 static uint32_t crc32(const uint8_t *p, uint32_t n)
 {
@@ -641,12 +243,12 @@ static bool msc(void)
 	results.stage = ST_INQUIRY;
 	const uint8_t inq[6] = { 0x12, 0, 0, 0, 36, 0 };
 
-	if (!scsi_in(inq, 6, d, 36, &n) || n < 36) {
+	if (!host_msc_scsi_in(&msd, inq, 6, d, 36, &n) || n < 36) {
 		return false;
 	}
-	copy_text(results.inq_vendor, &d[8], 8);
-	copy_text(results.inq_product, &d[16], 16);
-	copy_text(results.inq_rev, &d[32], 4);
+	host_msc_copy_text(results.inq_vendor, &d[8], 8);
+	host_msc_copy_text(results.inq_product, &d[16], 16);
+	host_msc_copy_text(results.inq_rev, &d[32], 4);
 	results.ok |= 1U << OK_MSC | 1U << OK_INQUIRY;
 
 	results.stage = ST_UNIT_READY;
@@ -655,9 +257,9 @@ static bool msc(void)
 
 	for (unsigned i = 0; i < 20 && !ready; i++) {
 		results.ready_tries = i + 1;
-		ready = scsi_in(tur, 6, NULL, 0, NULL);
+		ready = host_msc_scsi_in(&msd, tur, 6, NULL, 0, NULL);
 		if (!ready) {
-			request_sense();
+			host_msc_request_sense(&msd);
 			delay_ms(100);
 		}
 	}
@@ -669,11 +271,12 @@ static bool msc(void)
 	results.stage = ST_CAPACITY;
 	const uint8_t cap[10] = { 0x25 };
 
-	if (!scsi_in(cap, 10, d, 8, &n) || n != 8) {
+	if (!host_msc_scsi_in(&msd, cap, 10, d, 8, &n) || n != 8) {
 		return false;
 	}
 	results.blocks = ((uint32_t)d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]) + 1;
 	results.block_size = (uint32_t)d[4] << 24 | d[5] << 16 | d[6] << 8 | d[7];
+	msd.block_size = results.block_size;
 	results.capacity_mib = (uint32_t)((uint64_t)results.blocks * results.block_size >> 20);
 	if (results.block_size != 512 || results.blocks < 2048) {
 		return false;
@@ -681,7 +284,7 @@ static bool msc(void)
 	results.ok |= 1U << OK_CAPACITY;
 
 	results.stage = ST_READ0;
-	if (!read10(0, 1, buf)) {
+	if (!host_msc_read10(&msd, 0, 1, buf)) {
 		return false;
 	}
 	results.sig = buf[510] | buf[511] << 8;
@@ -697,7 +300,7 @@ static bool msc(void)
 	const uint32_t start = dwt_read_cycle_counter();
 
 	for (uint32_t done = 0; done < TPUT_BYTES; done += TPUT_CHUNK) {
-		if (!read10(done / 512, per, buf)) {
+		if (!host_msc_read10(&msd, done / 512, per, buf)) {
 			return false;
 		}
 	}
@@ -711,7 +314,7 @@ static bool msc(void)
 	const uint32_t last = (TPUT_BYTES - TPUT_CHUNK) / 512;
 
 	results.reread_crc[0] = crc32(buf, TPUT_CHUNK);
-	if (!read10(last, per, buf)) {
+	if (!host_msc_read10(&msd, last, per, buf)) {
 		return false;
 	}
 	results.reread_crc[1] = crc32(buf, TPUT_CHUNK);
@@ -758,6 +361,10 @@ int main(void)
 		}
 	}
 
+	results.mps0 = dwc_host.mps0;
+	results.sense = msd.sense;
+	results.naks = dwc_host.naks;
+	results.last_hcint = dwc_host.last_hcint;
 	results.pass = results.ok == (1U << NOK) - 1;
 	results.done = 1;
 

@@ -7,6 +7,10 @@ use only (`BOARD = weact-stm32f411-blackpill-otg` in
 [`weact-stm32f411-blackpill`](../weact-stm32f411-blackpill/README.md).
 Part of [libopencm3-HITL-verification](../../README.md).
 
+libopencm3 has no USB host stack: every host test here uses the
+out-of-tree [DWC host driver](../../oot-drivers/README.md), and the mass
+storage ones `app-test-lib/usb-host-msc` (bulk-only transport, SCSI).
+
 | Project | What it does |
 |---|---|
 | `blink/` | Flashes the LED (PC13, lit when low). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
@@ -89,7 +93,8 @@ libopencm3 for `DEVICE=stm32f411ceu6`.
 DUT serial B9F8519F, 2026-12-10), 34 runs in a row, with the fixes
 below; and with the DUT code shared with the F446 (serial 91D9E2CE), 3
 more; and after the move to `weact-stm32f411-blackpill/usb-core` (serial
-4B5D893C), 3 more. Against `stm32h5-dev` without them, 25 of 31 pass. The same
+4B5D893C), 3 more, and 3 more with the host code moved into
+`oot-drivers/dwc-host`. Against `stm32h5-dev` without them, 25 of 31 pass. The same
 DUT code built for the [WeAct F446](../../stm32f446/weact-stm32f446-coreboard/README.md)
 (OTG core 3.20a, against the F411's 2.81a) passes too, 6 runs in a row.
 
@@ -148,7 +153,8 @@ it mid-test stops its clock but not the USB frames, so timing checks
 **`usb-host-msc-selftest`: passes** (`ok = 0x3fff`, `pass = 1`), with the
 `usb_msc` fixes below. The F411's 2.81a OTG core as host, libopencm3's
 device stack and MSC class on the reference device (serial A147BD3B,
-2026-12-10): INQUIRY "HITL" / "MSC reference", ready on the first TEST UNIT
+2026-12-10; again twice with the shared host driver and
+`app-test-lib/usb-host-msc`): INQUIRY "HITL" / "MSC reference", ready on the first TEST UNIT
 READY, READ CAPACITY 16384 × 512, the MBR exact, 997 KiB/s over 1 MiB,
 all 16384 blocks (8 MiB) match the pattern; READ(10) past the end fails
 with sense 05/21/00; MODE SENSE(6) device-specific byte 0x80; WRITE(10)

@@ -17,8 +17,9 @@ test**. A board directory is one setup of board, harness and attached
 hardware that all its tests share; a suffix says what a board is set up
 for (`-otg`: modified or wired as a USB host), and a stock board has
 none. Test equipment that happens to run on a spare board is kept apart,
-in [`reference-hw/`](reference-hw/README.md), and code the tests share
-is in `app-test-lib/`.
+in [`reference-hw/`](reference-hw/README.md); code the tests share is
+in `app-test-lib/`, and drivers libopencm3 doesn't have yet (the USB
+host) are in [`oot-drivers/`](oot-drivers/README.md).
 
 ### Regression (standard harness)
 
@@ -75,6 +76,8 @@ libopencm3/                 submodule: cureton/libopencm3, stm32h5-dev branch
 mk/rules.mk                 shared build rules
 mk/rig.mk                   this bench's probes (git-ignored; see rig.mk.example)
 app-test-lib/               code the tests and reference hardware share
+oot-drivers/                out-of-tree drivers, candidates for libopencm3
+    dwc-host/               USB host for the DWC OTG FS core
 reference-hw/               test equipment (see its README)
     <board>/                as below; board.mk points at the processor's tools/
 <processor>/

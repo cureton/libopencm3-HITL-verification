@@ -11,7 +11,7 @@ to the PC, and no jumper wires are needed. Part of
 
 | Project | What it does |
 |---|---|
-| `usb-host-stick-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on CN13 through an OTG adapter, read-only. libopencm3 has no host stack, so the test carries a minimal polled one built on libopencm3's OTG host register definitions. Checks it's safe to switch VBUS on (no host on CN13, ID grounded), switches it on with PG6 and watches PG7 for overcurrent; port reset and speed; enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION); bulk-only mass storage: INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature; 1 MiB read throughput; and a re-read that must match. |
+| `usb-host-stick-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on CN13 through an OTG adapter, read-only. libopencm3 has no host stack: the host is the out-of-tree [DWC host driver](../../oot-drivers/README.md), on libopencm3's OTG host register definitions. Checks it's safe to switch VBUS on (no host on CN13, ID grounded), switches it on with PG6 and watches PG7 for overcurrent; port reset and speed; enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION); bulk-only mass storage: INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature; 1 MiB read throughput; and a re-read that must match. |
 
 The self-test lights LD1 if it passes and flashes it fast if not; the
 details are in `results`, and `stage` names where it stopped. It runs the

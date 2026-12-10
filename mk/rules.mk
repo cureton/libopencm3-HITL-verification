@@ -29,7 +29,7 @@ include $(OPENCM3_DIR)/mk/genlink-config.mk
 ARCH_FLAGS += -mthumb
 CFLAGS  += $(ARCH_FLAGS) -Os -g3 -std=gnu11 -Wall -Wextra -Wshadow \
 	   -Wstrict-prototypes -Wmissing-prototypes -ffunction-sections \
-	   -fdata-sections -I$(BOARD_DIR) -I. -I$(ROOT)/app-test-lib
+	   -fdata-sections -I$(BOARD_DIR) -I. -I$(ROOT)/app-test-lib -I$(ROOT)/oot-drivers
 LDFLAGS += $(ARCH_FLAGS) -nostartfiles --specs=nano.specs -T$(LDSCRIPT) \
 	   -Wl,--gc-sections -Wl,-Map=$(BUILD)/$(PROJECT).map
 LDLIBS  += -Wl,--start-group -lc -lgcc -lnosys -Wl,--end-group

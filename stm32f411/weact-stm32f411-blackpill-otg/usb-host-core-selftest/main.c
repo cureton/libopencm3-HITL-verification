@@ -3,9 +3,10 @@
  * (OTG FS core as host, see board.h) tests a DUT running usb-core
  * (stm32f411/weact-stm32f411-blackpill/usb-core, see usb-core.h; also
  * built for the WeAct F446) on its USB-C port through an OTG adapter,
- * powered by its VBUS. The host side is register-level code here;
- * the device side is libopencm3's usbd core, standard requests, control
- * state machine, BOS and Microsoft OS 2.0 code and the DWC (otgfs) driver.
+ * powered by its VBUS. The host side is the out-of-tree DWC host
+ * driver (oot-drivers/dwc-host); the device side is libopencm3's usbd
+ * core, standard requests, control state machine, BOS and Microsoft OS
+ * 2.0 code and the DWC (otgfs) driver.
  *
  * Each check has its own flag in results.ok (1 = passed); `stage` names
  * where a run stopped. The checks, in order:
@@ -50,22 +51,10 @@
 #include <libopencm3/stm32/rcc.h>
 #include <libopencm3/usb/dwc/otg_fs.h>
 #include "board.h"
+#include "dwc-host/dwc_host.h"
 #include "image-id.h"
 #include "usb-core.h"
 
-/* Field shifts libopencm3 doesn't define for the host registers. */
-#define HCCHAR_DAD(a)		(((uint32_t)(a) << 22) & OTG_HCCHAR_DAD_MASK)
-#define HCCHAR_EPNUM(e)		(((uint32_t)(e) << 11) & OTG_HCCHAR_EPNUM_MASK)
-#define HCTSIZ_PKTCNT(n)	(((uint32_t)(n) << 19) & OTG_HCTSIZ_PKTCNT_MASK)
-#define HCTSIZ_DPID_SETUP	OTG_HCTSIZ_DPID_MDATA	/* "MDATA/SETUP" */
-#define GNPTXSTS_FSAV(s)	((s) & 0xFFFFU)
-#define GRXSTSP_CHNUM(s)	((s) & OTG_GRXSTSP_EPNUM_MASK)	/* host: channel */
-#define GRXSTSP_BCNT(s)		(((s) & OTG_GRXSTSP_BCNT_MASK) >> 4)
-/* HPRT bits that are cleared (or, for PENA, the port disabled) by writing 1. */
-#define HPRT_W1C		(OTG_HPRT_PENA | OTG_HPRT_PCDET | OTG_HPRT_PENCHNG | \
-				 OTG_HPRT_POCCHNG)
-#define HCINT_ERRORS		(OTG_HCINT_TXERR | OTG_HCINT_DTERR | OTG_HCINT_BBERR | \
-				 OTG_HCINT_FRMOR)
 
 enum {
 	CH_CTRL_OUT, CH_CTRL_IN, CH_BULK_OUT, CH_BULK_IN, CH_INT_IN, CH_ISO_IN, CH_ISO_OUT
@@ -101,7 +90,6 @@ enum stage {
 	ST_SOF, ST_SUSPEND, ST_BOS, ST_MS_OS, ST_CONFIG0, ST_UNCONFIGURED, ST_RESET, ST_DONE
 };
 
-enum xfer { X_OK, X_STALL, X_ERROR, X_TIMEOUT };
 
 /* 1 = passed. */
 struct checks {
@@ -153,7 +141,7 @@ struct results {
 	char str4[12], str5[12], extra[16];
 	uint32_t ctrl_in_bad;		/* bit per IN case that failed */
 	uint32_t ctrl_out_bad;		/* bit per OUT case that failed */
-	uint32_t too_long_result;	/* enum xfer of the over-long OUT */
+	uint32_t too_long_result;	/* enum dwc_xfer of the over-long OUT */
 	uint32_t oversize_got;		/* bytes of a 200-byte reply to wLength 100 */
 	uint32_t bulk_bad_len;		/* first loopback length that failed */
 	uint32_t bulk_kib_s;		/* loopback, each way */
@@ -172,7 +160,7 @@ struct results {
 	uint32_t ms_first_diff;		/* descriptor set: offset + 1 */
 	uint32_t conf_index_result;	/* enum xfer, | 0x100 * bytes if it answered */
 	uint32_t get_iface_result;	/* enum xfer, | 0x100 * (1 + byte) if answered */
-	uint32_t set_iface_result;	/* enum xfer */
+	uint32_t set_iface_result;	/* enum dwc_xfer */
 	uint32_t naks;			/* NAKs retried (all transfers) */
 	uint32_t last_hcint;		/* HCINT of the last failed transfer */
 	struct core_stats dev;		/* the DUT's last counters */
@@ -185,7 +173,6 @@ volatile struct results results;
 static uint8_t buf[512] __attribute__((aligned(4)));
 static uint8_t conf[CONF_LEN] __attribute__((aligned(4)));
 static uint32_t pid_bulk_out, pid_bulk_in, pid_int;
-static uint8_t dev_addr;	/* 0 until SET_ADDRESS succeeds */
 
 static uint32_t cycles_since(uint32_t start)
 {
@@ -206,18 +193,6 @@ static void delay_ms(uint32_t ms)
 	}
 }
 
-static bool wait_ms(volatile uint32_t *reg, uint32_t mask, uint32_t want, uint32_t ms)
-{
-	const uint32_t start = dwt_read_cycle_counter();
-
-	while ((*reg & mask) != want) {
-		if (cycles_since(start) > ms * (rcc_ahb_frequency / 1000U)) {
-			return false;
-		}
-	}
-	return true;
-}
-
 /* ---- Core and port ---- */
 
 static bool core_init(void)
@@ -225,405 +200,47 @@ static bool core_init(void)
 	rcc_periph_clock_enable(RCC_OTGFS);
 	gpio_mode_setup(GPIOA, GPIO_MODE_AF, GPIO_PUPD_NONE, GPIO11 | GPIO12);
 	gpio_set_af(GPIOA, GPIO_AF10, GPIO11 | GPIO12);
+	const bool ok = dwc_host_init();
 
-	OTG_FS_GUSBCFG |= OTG_GUSBCFG_PHYSEL;
-	if (!wait_ms(&OTG_FS_GRSTCTL, OTG_GRSTCTL_AHBIDL, OTG_GRSTCTL_AHBIDL, 100)) {
-		return false;
-	}
-	OTG_FS_GRSTCTL |= OTG_GRSTCTL_CSRST;
-	if (!wait_ms(&OTG_FS_GRSTCTL, OTG_GRSTCTL_CSRST, 0, 100)) {
-		return false;
-	}
-	delay_ms(1);
-	results.gsnpsid = MMIO32(USB_OTG_FS_BASE + 0x040);
-
-	/* Transceiver on, no VBUS sensing (VBUS is ours), forced host mode. */
-	OTG_FS_GCCFG = OTG_GCCFG_PWRDWN | OTG_GCCFG_NOVBUSSENS;
-	OTG_FS_GUSBCFG = (OTG_FS_GUSBCFG & ~(OTG_GUSBCFG_FDMOD | OTG_GUSBCFG_FHMOD)) |
-			 OTG_GUSBCFG_FHMOD;
-	if (!wait_ms(&OTG_FS_GINTSTS, OTG_GINTSTS_CMOD, OTG_GINTSTS_CMOD, 200)) {
-		return false;
-	}
-	OTG_FS_PCGCCTL = 0;
-
-	/* Full/low-speed only, 48 MHz PHY clock, 1 ms frames. */
-	OTG_FS_HCFG = OTG_HCFG_FSLSS | OTG_HCFG_FSLSPCS_48MHz;
-	OTG_FS_HFIR = 48000;
-
-	/* FIFO RAM is 320 words: RX 128, non-periodic TX 96, periodic TX 96. */
-	OTG_FS_GRXFSIZ = 128;
-	OTG_FS_GNPTXFSIZ = (96U << 16) | 128U;
-	OTG_FS_HPTXFSIZ = (96U << 16) | 224U;
-	OTG_FS_GRSTCTL = OTG_GRSTCTL_TXFFLSH | OTG_GRSTCTL_TXFNUM_ALL;
-	if (!wait_ms(&OTG_FS_GRSTCTL, OTG_GRSTCTL_TXFFLSH, 0, 10)) {
-		return false;
-	}
-	OTG_FS_GRSTCTL = OTG_GRSTCTL_RXFFLSH;
-	if (!wait_ms(&OTG_FS_GRSTCTL, OTG_GRSTCTL_RXFFLSH, 0, 10)) {
-		return false;
-	}
-	for (unsigned ch = 0; ch < 8; ch++) {
-		OTG_FS_HCINT(ch) = 0x7FF;
-		OTG_FS_HCINTMSK(ch) = 0;
-	}
-	OTG_FS_GINTSTS = 0xFFFFFFFF;
-	OTG_FS_HPRT = (OTG_FS_HPRT & ~HPRT_W1C) | OTG_HPRT_PPWR;
-	return true;
+	results.gsnpsid = dwc_host.gsnpsid;
+	return ok;
 }
 
 /* Wait for a device (first time), reset the port, check full speed. */
 static bool port_up(void)
 {
-	if (!wait_ms(&OTG_FS_HPRT, OTG_HPRT_PCSTS, OTG_HPRT_PCSTS, 3000)) {
+	const enum dwc_port r = dwc_host_port_up();
+
+	results.hprt = dwc_host.hprt;
+	results.speed = dwc_host.speed;
+	if (r == DWC_PORT_NO_DEVICE) {
 		results.stage = ST_CONNECT;
-		return false;
-	}
-	delay_ms(200);	/* connect debounce (USB 2.0: 100 ms) */
-	OTG_FS_HPRT = (OTG_FS_HPRT & ~HPRT_W1C) | OTG_HPRT_PRST;
-	delay_ms(15);
-	OTG_FS_HPRT = OTG_FS_HPRT & ~(HPRT_W1C | OTG_HPRT_PRST);
-	if (!wait_ms(&OTG_FS_HPRT, OTG_HPRT_PENA, OTG_HPRT_PENA, 200)) {
+	} else if (r == DWC_PORT_NOT_ENABLED) {
 		results.stage = ST_PORT_ENABLE;
-		results.hprt = OTG_FS_HPRT;
-		return false;
 	}
-	results.hprt = OTG_FS_HPRT;
-	results.speed = (results.hprt & OTG_HPRT_PSPD_MASK) >> 17;
-	OTG_FS_HPRT = (OTG_FS_HPRT & ~HPRT_W1C) | OTG_HPRT_PCDET | OTG_HPRT_PENCHNG;
-	delay_ms(20);	/* reset recovery */
-	dev_addr = 0;
 	pid_bulk_out = pid_bulk_in = pid_int = OTG_HCTSIZ_DPID_DATA0;
-	return results.speed == 1;
-}
-
-/* ---- Channels ---- */
-
-static void drain_rx(void)
-{
-	const uint32_t st = OTG_FS_GRXSTSP;
-	const uint32_t n = (GRXSTSP_BCNT(st) + 3) / 4;
-
-	for (uint32_t i = 0; i < n; i++) {
-		(void)*OTG_FS_FIFO(0);
-	}
-}
-
-/* Halt a channel and wait for it, draining the RX FIFO meanwhile. */
-static void halt(unsigned ch)
-{
-	OTG_FS_HCCHAR(ch) |= OTG_HCCHAR_CHDIS | OTG_HCCHAR_CHENA;
-	const uint32_t start = dwt_read_cycle_counter();
-
-	while (!(OTG_FS_HCINT(ch) & OTG_HCINT_CHH)) {
-		if (OTG_FS_GINTSTS & OTG_GINTSTS_RXFLVL) {
-			drain_rx();
-		}
-		if (cycles_since(start) > rcc_ahb_frequency / 100) {
-			break;
-		}
-	}
-	OTG_FS_HCINT(ch) = 0x7FF;
-}
-
-static bool periodic_type(uint32_t type)
-{
-	return type == OTG_HCCHAR_EPTYP_INTERRUPT || type == OTG_HCCHAR_EPTYP_ISOCHRONOUS;
-}
-
-/* Periodic channels: run in the next frame (odd if this one is even). */
-static uint32_t next_frame(void)
-{
-	return (OTG_FS_HFNUM & 1U) ? 0 : OTG_HCCHAR_ODDFRM;
-}
-
-static void channel_start(unsigned ch, uint8_t ep, bool in, uint32_t type,
-			  uint16_t mps, uint32_t size, uint32_t pkts, uint32_t pid)
-{
-	OTG_FS_HCINT(ch) = 0x7FF;
-	OTG_FS_HCTSIZ(ch) = size | HCTSIZ_PKTCNT(pkts) | pid;
-	OTG_FS_HCCHAR(ch) = mps | HCCHAR_EPNUM(ep) |
-			    (in ? OTG_HCCHAR_EPDIR_IN : OTG_HCCHAR_EPDIR_OUT) |
-			    type | HCCHAR_DAD(dev_addr) | OTG_HCCHAR_MCNT_1 |
-			    (periodic_type(type) ? next_frame() : 0) | OTG_HCCHAR_CHENA;
-}
-
-static void channel_rearm(unsigned ch)
-{
-	uint32_t c = OTG_FS_HCCHAR(ch) & ~(OTG_HCCHAR_CHDIS | OTG_HCCHAR_ODDFRM);
-
-	if (periodic_type(c & OTG_HCCHAR_EPTYP_MASK)) {
-		c |= next_frame();
-	}
-	OTG_FS_HCCHAR(ch) = c | OTG_HCCHAR_CHENA;
-}
-
-static enum xfer status_of(uint32_t hcint)
-{
-	results.last_hcint = hcint;
-	return (hcint & OTG_HCINT_STALL) ? X_STALL : X_ERROR;
-}
-
-static void fifo_write(unsigned ch, const void *data, uint32_t len)
-{
-	const uint8_t *p = data;
-
-	for (uint32_t i = 0; i < len; i += 4) {
-		uint32_t w = 0;
-
-		memcpy(&w, p + i, len - i < 4 ? len - i : 4);
-		*OTG_FS_FIFO(ch) = w;
-	}
-}
-
-/*
- * One OUT packet (len <= mps) on a non-periodic channel, retried on NAK
- * for up to a second. *pid in: the PID to send; out: the next one.
- */
-static enum xfer xfer_out(unsigned ch, uint8_t ep, uint32_t type, uint16_t mps,
-			  const void *data, uint32_t len, uint32_t *pid)
-{
-	const uint32_t start = dwt_read_cycle_counter();
-
-	for (;;) {
-		channel_start(ch, ep, false, type, mps, len, 1, *pid);
-		if (len) {
-			while (GNPTXSTS_FSAV(OTG_FS_GNPTXSTS) < (len + 3) / 4) {
-				continue;
-			}
-			fifo_write(ch, data, len);
-		}
-		uint32_t hcint;
-
-		do {
-			hcint = OTG_FS_HCINT(ch);
-			if (cycles_since(start) > rcc_ahb_frequency) {	/* 1 s */
-				halt(ch);
-				results.last_hcint = hcint;
-				return X_TIMEOUT;
-			}
-		} while (!(hcint & (OTG_HCINT_XFRC | OTG_HCINT_NAK | OTG_HCINT_STALL |
-				    HCINT_ERRORS)));
-		if (hcint & OTG_HCINT_XFRC) {
-			*pid = OTG_FS_HCTSIZ(ch) & OTG_HCTSIZ_DPID_MASK;
-			halt(ch);
-			return X_OK;
-		}
-		halt(ch);
-		if (!(hcint & OTG_HCINT_NAK)) {
-			return status_of(hcint);
-		}
-		results.naks++;
-	}
-}
-
-/*
- * IN transfer of up to len bytes; the count received goes to *got. Ends
- * on a short packet or when len bytes have arrived. NAKs re-arm the
- * channel (periodic channels: halted first, then for the next frame).
- * Gives up after 2 s.
- */
-static enum xfer xfer_in(unsigned ch, uint8_t ep, uint32_t type, uint16_t mps,
-			 void *data, uint32_t len, uint32_t *got, uint32_t *pid)
-{
-	const uint32_t pkts = len ? (len + mps - 1) / mps : 1;
-	const uint32_t start = dwt_read_cycle_counter();
-	uint8_t *p = data;
-	uint32_t n = 0;
-
-	channel_start(ch, ep, true, type, mps, pkts * mps, pkts, *pid);
-	for (;;) {
-		if (OTG_FS_GINTSTS & OTG_GINTSTS_RXFLVL) {
-			const uint32_t st = OTG_FS_GRXSTSP;
-			const uint32_t bcnt = GRXSTSP_BCNT(st);
-
-			if ((st & OTG_GRXSTSP_PKTSTS_MASK) == OTG_GRXSTSP_PKTSTS_IN &&
-			    GRXSTSP_CHNUM(st) == ch) {
-				for (uint32_t i = 0; i < bcnt; i += 4) {
-					const uint32_t w = *OTG_FS_FIFO(0);
-					const uint32_t k = bcnt - i < 4 ? bcnt - i : 4;
-
-					if (n + i + k <= len) {
-						memcpy(p + n + i, &w, k);
-					}
-				}
-				n += bcnt;
-				if (bcnt == mps && (OTG_FS_HCTSIZ(ch) & OTG_HCTSIZ_PKTCNT_MASK)) {
-					channel_rearm(ch);
-				}
-			} else {
-				for (uint32_t i = 0; i < bcnt; i += 4) {
-					(void)*OTG_FS_FIFO(0);
-				}
-			}
-		}
-		const uint32_t hcint = OTG_FS_HCINT(ch);
-
-		if (hcint & OTG_HCINT_XFRC) {
-			*pid = OTG_FS_HCTSIZ(ch) & OTG_HCTSIZ_DPID_MASK;
-			halt(ch);
-			*got = n > len ? len : n;
-			return X_OK;
-		}
-		if (hcint & OTG_HCINT_NAK) {
-			OTG_FS_HCINT(ch) = OTG_HCINT_NAK;
-			results.naks++;
-			/*
-			 * A periodic channel goes on after a NAK: halt it before
-			 * enabling it again (RM0383, interrupt IN in slave mode),
-			 * or its requests pile up in the periodic request queue
-			 * and, now and then, the channel never halts again.
-			 */
-			if (periodic_type(OTG_FS_HCCHAR(ch) & OTG_HCCHAR_EPTYP_MASK)) {
-				halt(ch);
-			}
-			channel_rearm(ch);
-		}
-		if (hcint & (OTG_HCINT_STALL | HCINT_ERRORS)) {
-			halt(ch);
-			*got = n;
-			return status_of(hcint);
-		}
-		if (cycles_since(start) > rcc_ahb_frequency * 2) {
-			halt(ch);
-			results.last_hcint = hcint;
-			*got = n;
-			return X_TIMEOUT;
-		}
-	}
-}
-
-/* One isochronous IN transaction in the next frame. */
-static enum xfer iso_in(void *data, uint32_t *got)
-{
-	const uint32_t start = dwt_read_cycle_counter();
-	uint32_t n = 0;
-
-	channel_start(CH_ISO_IN, CORE_EP_ISO_IN & 0x0F, true, OTG_HCCHAR_EPTYP_ISOCHRONOUS,
-		      CORE_ISO_MPS, CORE_ISO_MPS, 1, OTG_HCTSIZ_DPID_DATA0);
-	for (;;) {
-		if (OTG_FS_GINTSTS & OTG_GINTSTS_RXFLVL) {
-			const uint32_t st = OTG_FS_GRXSTSP;
-			const uint32_t bcnt = GRXSTSP_BCNT(st);
-
-			for (uint32_t i = 0; i < bcnt; i += 4) {
-				const uint32_t w = *OTG_FS_FIFO(0);
-
-				if ((st & OTG_GRXSTSP_PKTSTS_MASK) == OTG_GRXSTSP_PKTSTS_IN &&
-				    GRXSTSP_CHNUM(st) == CH_ISO_IN && i + 4 <= CORE_ISO_MPS) {
-					memcpy((uint8_t *)data + i, &w, 4);
-				}
-			}
-			if ((st & OTG_GRXSTSP_PKTSTS_MASK) == OTG_GRXSTSP_PKTSTS_IN &&
-			    GRXSTSP_CHNUM(st) == CH_ISO_IN) {
-				n += bcnt;
-			}
-		}
-		const uint32_t hcint = OTG_FS_HCINT(CH_ISO_IN);
-
-		if (hcint & OTG_HCINT_XFRC) {
-			halt(CH_ISO_IN);
-			*got = n;
-			return X_OK;
-		}
-		if ((hcint & HCINT_ERRORS) || cycles_since(start) > rcc_ahb_frequency / 200) {
-			halt(CH_ISO_IN);
-			results.last_hcint = hcint;
-			*got = n;
-			return X_ERROR;
-		}
-	}
-}
-
-/* One isochronous OUT packet in the next frame. */
-static enum xfer iso_out(const void *data, uint32_t len)
-{
-	const uint32_t start = dwt_read_cycle_counter();
-
-	channel_start(CH_ISO_OUT, CORE_EP_ISO_OUT, false, OTG_HCCHAR_EPTYP_ISOCHRONOUS,
-		      CORE_ISO_MPS, len, 1, OTG_HCTSIZ_DPID_DATA0);
-	while ((OTG_FS_HPTXSTS & OTG_HPTXSTS_PTXFSAVL_MASK) < (len + 3) / 4) {
-		continue;
-	}
-	fifo_write(CH_ISO_OUT, data, len);
-	for (;;) {
-		const uint32_t hcint = OTG_FS_HCINT(CH_ISO_OUT);
-
-		if (hcint & OTG_HCINT_XFRC) {
-			halt(CH_ISO_OUT);
-			return X_OK;
-		}
-		if ((hcint & HCINT_ERRORS) || cycles_since(start) > rcc_ahb_frequency / 200) {
-			halt(CH_ISO_OUT);
-			results.last_hcint = hcint;
-			return X_ERROR;
-		}
-	}
+	return r == DWC_PORT_UP;
 }
 
 /* ---- Control transfers ---- */
 
-static enum xfer control(uint8_t bm, uint8_t req, uint16_t value, uint16_t index,
-			 void *data, uint16_t len, uint32_t *got)
-{
-	const uint8_t setup[8] = { bm, req, value & 0xFF, value >> 8,
-				   index & 0xFF, index >> 8, len & 0xFF, len >> 8 };
-	const uint16_t mps = results.mps0 ? results.mps0 : 8;
-	uint32_t pid = HCTSIZ_DPID_SETUP;
-	uint32_t n = 0, z;
-	enum xfer r;
-
-	if (got) {
-		*got = 0;
-	}
-	r = xfer_out(CH_CTRL_OUT, 0, OTG_HCCHAR_EPTYP_CONTROL, mps, setup, 8, &pid);
-	if (r != X_OK) {
-		return r;
-	}
-	pid = OTG_HCTSIZ_DPID_DATA1;
-	if (len && (bm & 0x80)) {
-		r = xfer_in(CH_CTRL_IN, 0, OTG_HCCHAR_EPTYP_CONTROL, mps, data, len, &n, &pid);
-		if (r != X_OK) {
-			return r;
-		}
-		pid = OTG_HCTSIZ_DPID_DATA1;
-		r = xfer_out(CH_CTRL_OUT, 0, OTG_HCCHAR_EPTYP_CONTROL, mps, NULL, 0, &pid);
-	} else {
-		/* OUT data stage, a packet at a time, then the status stage. */
-		for (uint32_t off = 0; off < len; off += mps) {
-			const uint32_t k = len - off < mps ? len - off : mps;
-
-			r = xfer_out(CH_CTRL_OUT, 0, OTG_HCCHAR_EPTYP_CONTROL, mps,
-				     (const uint8_t *)data + off, k, &pid);
-			if (r != X_OK) {
-				return r;
-			}
-		}
-		pid = OTG_HCTSIZ_DPID_DATA1;
-		r = xfer_in(CH_CTRL_IN, 0, OTG_HCCHAR_EPTYP_CONTROL, mps, NULL, 0, &z, &pid);
-	}
-	if (got) {
-		*got = n;
-	}
-	return r;
-}
-
-static enum xfer vendor_in(uint8_t req, uint16_t value, uint16_t index, void *data,
+static enum dwc_xfer vendor_in(uint8_t req, uint16_t value, uint16_t index, void *data,
 			   uint16_t len, uint32_t *got)
 {
-	return control(0xC0, req, value, index, data, len, got);
+	return dwc_host_control(0xC0, req, value, index, data, len, got);
 }
 
-static enum xfer vendor_out(uint8_t req, uint16_t value, uint16_t index, const void *data,
+static enum dwc_xfer vendor_out(uint8_t req, uint16_t value, uint16_t index, const void *data,
 			    uint16_t len)
 {
-	return control(0x40, req, value, index, (void *)data, len, NULL);
+	return dwc_host_control(0x40, req, value, index, (void *)data, len, NULL);
 }
 
 static bool get_stats(struct core_stats *s)
 {
 	uint32_t n;
 
-	if (vendor_in(CORE_REQ_STATS, 0, 0, s, sizeof(*s), &n) != X_OK || n != sizeof(*s) ||
+	if (vendor_in(CORE_REQ_STATS, 0, 0, s, sizeof(*s), &n) != DWC_OK || n != sizeof(*s) ||
 	    s->magic != CORE_MAGIC) {
 		return false;
 	}
@@ -637,53 +254,30 @@ static int32_t get_status(uint8_t recipient, uint16_t index)
 	uint8_t s[2];
 	uint32_t n;
 
-	if (control(0x80 | recipient, REQ_GET_STATUS, 0, index, s, 2, &n) != X_OK || n != 2) {
+	if (dwc_host_control(0x80 | recipient, REQ_GET_STATUS, 0, index, s, 2, &n) != DWC_OK || n != 2) {
 		return -1;
 	}
 	return s[0] | s[1] << 8;
 }
 
-static enum xfer get_interface(uint16_t iface, uint32_t *alt)
+static enum dwc_xfer get_interface(uint16_t iface, uint32_t *alt)
 {
 	uint8_t a = 0xFF;
 	uint32_t n;
-	const enum xfer r = control(0x81, REQ_GET_INTERFACE, 0, iface, &a, 1, &n);
+	const enum dwc_xfer r = dwc_host_control(0x81, REQ_GET_INTERFACE, 0, iface, &a, 1, &n);
 
-	*alt = (r == X_OK && n == 1) ? a : 0xFFFFFFFFU;
+	*alt = (r == DWC_OK && n == 1) ? a : 0xFFFFFFFFU;
 	return r;
 }
 
-static enum xfer set_interface(uint16_t iface, uint16_t alt)
+static enum dwc_xfer set_interface(uint16_t iface, uint16_t alt)
 {
-	const enum xfer r = control(0x01, REQ_SET_INTERFACE, alt, iface, NULL, 0, NULL);
+	const enum dwc_xfer r = dwc_host_control(0x01, REQ_SET_INTERFACE, alt, iface, NULL, 0, NULL);
 
-	if (r == X_OK && iface == 1) {
+	if (r == DWC_OK && iface == 1) {
 		pid_int = OTG_HCTSIZ_DPID_DATA0;
 	}
 	return r;
-}
-
-/* String descriptor as ASCII; X_OK and the text, or the failure. */
-static enum xfer get_string(uint8_t index, uint16_t langid, volatile char *out, unsigned size)
-{
-	uint8_t s[64];
-	uint32_t n;
-	const enum xfer r = control(0x80, REQ_GET_DESCRIPTOR, 0x0300 | index, langid, s,
-				    sizeof(s), &n);
-
-	if (r != X_OK) {
-		return r;
-	}
-	if (n < 2 || s[1] != 3 || s[0] != n) {
-		return X_ERROR;
-	}
-	unsigned k = 0;
-
-	for (unsigned i = 2; i + 1 < n && k + 1 < size; i += 2) {
-		out[k++] = (s[i + 1] || s[i] < 0x20 || s[i] > 0x7E) ? '?' : (char)s[i];
-	}
-	out[k] = '\0';
-	return X_OK;
 }
 
 /* ---- Enumeration and descriptors ---- */
@@ -694,21 +288,21 @@ static bool enumerate(void)
 	uint32_t n;
 
 	results.stage = ST_DEV_DESC8;
-	results.mps0 = 8;
-	if (control(0x80, REQ_GET_DESCRIPTOR, 0x0100, 0, d, 8, &n) != X_OK || n < 8) {
+	dwc_host.mps0 = 8;
+	if (dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0100, 0, d, 8, &n) != DWC_OK || n < 8) {
 		return false;
 	}
-	results.mps0 = d[7];
+	dwc_host.mps0 = d[7];
 
 	results.stage = ST_SET_ADDRESS;
-	if (control(0x00, REQ_SET_ADDRESS, DEV_ADDR, 0, NULL, 0, NULL) != X_OK) {
+	if (dwc_host_control(0x00, REQ_SET_ADDRESS, DEV_ADDR, 0, NULL, 0, NULL) != DWC_OK) {
 		return false;
 	}
-	dev_addr = DEV_ADDR;
+	dwc_host.addr = DEV_ADDR;
 	delay_ms(10);
 
 	results.stage = ST_DEV_DESC;
-	if (control(0x80, REQ_GET_DESCRIPTOR, 0x0100, 0, d, 18, &n) != X_OK || n != 18 ||
+	if (dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0100, 0, d, 18, &n) != DWC_OK || n != 18 ||
 	    d[1] != 1) {
 		return false;
 	}
@@ -784,41 +378,41 @@ static bool descriptor_checks(void)
 
 	results.ok.enumerated = results.bcd_usb == 0x0201 && results.dev_class[0] == 0xEF &&
 				results.dev_class[1] == 0x02 && results.dev_class[2] == 0x01 &&
-				results.mps0 == 64;
+				dwc_host.mps0 == 64;
 
 	/* Header alone, all of it, then 64 bytes (exactly one packet, no ZLP). */
 	results.stage = ST_CONF_DESC;
 	uint8_t e[CONF_LEN];
 
 	expected_config(e);
-	if (control(0x80, REQ_GET_DESCRIPTOR, 0x0200, 0, conf, 9, &n) != X_OK || n != 9) {
+	if (dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0200, 0, conf, 9, &n) != DWC_OK || n != 9) {
 		return false;
 	}
 	bool ok = (conf[2] | conf[3] << 8) == CONF_LEN;
 
-	if (control(0x80, REQ_GET_DESCRIPTOR, 0x0200, 0, conf, CONF_LEN, &n) != X_OK) {
+	if (dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0200, 0, conf, CONF_LEN, &n) != DWC_OK) {
 		return false;
 	}
 	results.conf_first_diff = n == CONF_LEN ? first_diff(conf, e, CONF_LEN) : 0xFFFF;
 	ok = ok && !results.conf_first_diff;
-	if (control(0x80, REQ_GET_DESCRIPTOR, 0x0200, 0, buf, 64, &n) != X_OK) {
+	if (dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0200, 0, buf, 64, &n) != DWC_OK) {
 		return false;
 	}
 	results.ok.config_descr = ok && n == 64 && memcmp(buf, e, 64) == 0;
 
 	/* Strings. */
 	results.stage = ST_STRINGS;
-	ok = control(0x80, REQ_GET_DESCRIPTOR, 0x0300, 0, buf, 255, &n) == X_OK && n == 4 &&
+	ok = dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0300, 0, buf, 255, &n) == DWC_OK && n == 4 &&
 	     buf[0] == 4 && buf[1] == 3 && buf[2] == 0x09 && buf[3] == 0x04;
-	ok = get_string(1, 0x0409, results.manufacturer, sizeof(results.manufacturer)) == X_OK &&
+	ok = dwc_host_get_string(1, 0x0409, results.manufacturer, sizeof(results.manufacturer)) == DWC_OK &&
 	     ok;
-	ok = get_string(2, 0x0409, results.product, sizeof(results.product)) == X_OK && ok;
-	ok = get_string(3, 0x0409, results.serial, sizeof(results.serial)) == X_OK && ok;
-	ok = get_string(CORE_STR_LOOPBACK, 0x0409, results.str4, sizeof(results.str4)) == X_OK &&
+	ok = dwc_host_get_string(2, 0x0409, results.product, sizeof(results.product)) == DWC_OK && ok;
+	ok = dwc_host_get_string(3, 0x0409, results.serial, sizeof(results.serial)) == DWC_OK && ok;
+	ok = dwc_host_get_string(CORE_STR_LOOPBACK, 0x0409, results.str4, sizeof(results.str4)) == DWC_OK &&
 	     ok;
-	ok = get_string(CORE_STR_PERIODIC, 0x0409, results.str5, sizeof(results.str5)) == X_OK &&
+	ok = dwc_host_get_string(CORE_STR_PERIODIC, 0x0409, results.str5, sizeof(results.str5)) == DWC_OK &&
 	     ok;
-	ok = get_string(CORE_STR_EXTRA, 0x0409, results.extra, sizeof(results.extra)) == X_OK &&
+	ok = dwc_host_get_string(CORE_STR_EXTRA, 0x0409, results.extra, sizeof(results.extra)) == DWC_OK &&
 	     ok;
 	ok = ok && strcmp((const char *)results.product, "USB core test") == 0 &&
 	     strcmp((const char *)results.str4, "Loopback") == 0 &&
@@ -827,8 +421,8 @@ static bool descriptor_checks(void)
 
 	char t[8];
 
-	ok = get_string(6, 0x0409, t, sizeof(t)) == X_STALL && ok;	/* out of range */
-	ok = get_string(1, 0x0407, t, sizeof(t)) == X_STALL && ok;	/* German */
+	ok = dwc_host_get_string(6, 0x0409, t, sizeof(t)) == DWC_STALL && ok;	/* out of range */
+	ok = dwc_host_get_string(1, 0x0407, t, sizeof(t)) == DWC_STALL && ok;	/* German */
 	results.ok.strings = ok;
 	return true;
 }
@@ -842,18 +436,18 @@ static bool config_tests(void)
 	uint8_t c = 0xFF;
 
 	results.stage = ST_SET_CONFIG;
-	if (control(0x00, REQ_SET_CONFIGURATION, 1, 0, NULL, 0, NULL) != X_OK) {
+	if (dwc_host_control(0x00, REQ_SET_CONFIGURATION, 1, 0, NULL, 0, NULL) != DWC_OK) {
 		return false;
 	}
 	results.stage = ST_STATS;
 	if (!get_stats(&s0)) {
 		return false;
 	}
-	results.ok.set_config = control(0x80, REQ_GET_CONFIGURATION, 0, 0, &c, 1, &n) == X_OK &&
+	results.ok.set_config = dwc_host_control(0x80, REQ_GET_CONFIGURATION, 0, 0, &c, 1, &n) == DWC_OK &&
 				n == 1 && c == 1 && s0.last_config == 1 && s0.set_configs >= 1;
 
 	/* SET_CONFIGURATION again: the callback runs again. */
-	if (control(0x00, REQ_SET_CONFIGURATION, 1, 0, NULL, 0, NULL) != X_OK || !get_stats(&s1)) {
+	if (dwc_host_control(0x00, REQ_SET_CONFIGURATION, 1, 0, NULL, 0, NULL) != DWC_OK || !get_stats(&s1)) {
 		return false;
 	}
 	results.ok.set_config = results.ok.set_config && s1.set_configs == s0.set_configs + 1;
@@ -893,7 +487,7 @@ static bool control_tests(void)
 		const uint32_t want = v < l ? (v < CORE_CTRL_BUF ? v : CORE_CTRL_BUF) : l;
 
 		memset(buf, 0, sizeof(buf));
-		if (vendor_in(CORE_REQ_PATTERN, v, i, buf, l, &n) != X_OK || n != want ||
+		if (vendor_in(CORE_REQ_PATTERN, v, i, buf, l, &n) != DWC_OK || n != want ||
 		    !pattern_ok(buf, n, i)) {
 			results.ctrl_in_bad |= 1U << i;
 		}
@@ -907,7 +501,7 @@ static bool control_tests(void)
 		for (uint32_t k = 0; k < l; k++) {
 			buf[k] = core_pattern(k, l);
 		}
-		if (vendor_out(CORE_REQ_SINK, 0, 0, buf, l) != X_OK || !get_stats(&s) ||
+		if (vendor_out(CORE_REQ_SINK, 0, 0, buf, l) != DWC_OK || !get_stats(&s) ||
 		    s.sink_len != l || s.sink_crc != image_crc32(buf, l)) {
 			results.ctrl_out_bad |= 1U << i;
 		}
@@ -919,13 +513,13 @@ static bool control_tests(void)
 	memset(buf, 0x5A, CORE_CTRL_BUF + 44);
 	results.too_long_result = vendor_out(CORE_REQ_SINK, 0, 0, buf, CORE_CTRL_BUF + 44);
 	results.ok.ctrl_too_long =
-		results.too_long_result == X_STALL &&
-		vendor_in(CORE_REQ_PATTERN, 16, 7, buf, 16, &n) == X_OK && n == 16 &&
+		results.too_long_result == DWC_STALL &&
+		vendor_in(CORE_REQ_PATTERN, 16, 7, buf, 16, &n) == DWC_OK && n == 16 &&
 		pattern_ok(buf, 16, 7);
 	results.ok.ctrl_unknown =
-		vendor_in(0x7F, 0, 0, buf, 8, &n) == X_STALL &&
-		vendor_out(0x7F, 0, 0, NULL, 0) == X_STALL &&
-		vendor_in(CORE_REQ_PATTERN, 16, 8, buf, 16, &n) == X_OK && n == 16 &&
+		vendor_in(0x7F, 0, 0, buf, 8, &n) == DWC_STALL &&
+		vendor_out(0x7F, 0, 0, NULL, 0) == DWC_STALL &&
+		vendor_in(CORE_REQ_PATTERN, 16, 8, buf, 16, &n) == DWC_OK && n == 16 &&
 		pattern_ok(buf, 16, 8);
 
 	/*
@@ -933,13 +527,13 @@ static bool control_tests(void)
 	 * thing): exactly wLength must come, then a request that works.
 	 */
 	memset(buf, 0, sizeof(buf));
-	bool ok = vendor_in(CORE_REQ_OVERSIZE, 200, 11, buf, 100, &n) == X_OK;
+	bool ok = vendor_in(CORE_REQ_OVERSIZE, 200, 11, buf, 100, &n) == DWC_OK;
 
 	results.oversize_got = n;
 	ok = ok && n == 100 && pattern_ok(buf, 100, 11);
-	ok = ok && vendor_in(CORE_REQ_OVERSIZE, 64, 12, buf, 10, &n) == X_OK && n == 10 &&
+	ok = ok && vendor_in(CORE_REQ_OVERSIZE, 64, 12, buf, 10, &n) == DWC_OK && n == 10 &&
 	     pattern_ok(buf, 10, 12);
-	results.ok.ctrl_in_wlength = ok && vendor_in(CORE_REQ_PATTERN, 16, 13, buf, 16, &n) == X_OK &&
+	results.ok.ctrl_in_wlength = ok && vendor_in(CORE_REQ_PATTERN, 16, 13, buf, 16, &n) == DWC_OK &&
 				     n == 16 && pattern_ok(buf, 16, 13);
 	return true;
 }
@@ -950,12 +544,12 @@ static bool loop(const uint8_t *out, uint32_t len)
 	uint8_t in[CORE_BULK_MPS] __attribute__((aligned(4)));
 	uint32_t n;
 
-	if (xfer_out(CH_BULK_OUT, CORE_EP_BULK_OUT, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS, out, len,
-		     &pid_bulk_out) != X_OK) {
+	if (dwc_host_out(CH_BULK_OUT, CORE_EP_BULK_OUT, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS, out, len,
+		     &pid_bulk_out) != DWC_OK) {
 		return false;
 	}
-	if (xfer_in(CH_BULK_IN, CORE_EP_BULK_IN & 0x0F, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS, in,
-		    CORE_BULK_MPS, &n, &pid_bulk_in) != X_OK) {
+	if (dwc_host_in(CH_BULK_IN, CORE_EP_BULK_IN & 0x0F, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS, in,
+		    CORE_BULK_MPS, &n, &pid_bulk_in) != DWC_OK) {
 		return false;
 	}
 	return n == len && memcmp(in, out, len) == 0;
@@ -1002,12 +596,12 @@ static bool bulk_tests(void)
 	return true;
 }
 
-static enum xfer bulk_in_once(void)
+static enum dwc_xfer bulk_in_once(void)
 {
 	uint8_t in[CORE_BULK_MPS] __attribute__((aligned(4)));
 	uint32_t n;
 
-	return xfer_in(CH_BULK_IN, CORE_EP_BULK_IN & 0x0F, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS,
+	return dwc_host_in(CH_BULK_IN, CORE_EP_BULK_IN & 0x0F, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS,
 		       in, CORE_BULK_MPS, &n, &pid_bulk_in);
 }
 
@@ -1028,23 +622,23 @@ static bool halt_tests(void)
 	 */
 	results.stage = ST_HALT;
 	ok = to_data1(&pid_bulk_in) &&
-	     control(0x02, REQ_SET_FEATURE, FEAT_ENDPOINT_HALT, CORE_EP_BULK_IN, NULL, 0, NULL) ==
-		     X_OK &&
-	     get_status(2, CORE_EP_BULK_IN) == 1 && bulk_in_once() == X_STALL &&
-	     control(0x02, REQ_CLEAR_FEATURE, FEAT_ENDPOINT_HALT, CORE_EP_BULK_IN, NULL, 0, NULL) ==
-		     X_OK &&
+	     dwc_host_control(0x02, REQ_SET_FEATURE, FEAT_ENDPOINT_HALT, CORE_EP_BULK_IN, NULL, 0, NULL) ==
+		     DWC_OK &&
+	     get_status(2, CORE_EP_BULK_IN) == 1 && bulk_in_once() == DWC_STALL &&
+	     dwc_host_control(0x02, REQ_CLEAR_FEATURE, FEAT_ENDPOINT_HALT, CORE_EP_BULK_IN, NULL, 0, NULL) ==
+		     DWC_OK &&
 	     get_status(2, CORE_EP_BULK_IN) == 0;
 	pid_bulk_in = OTG_HCTSIZ_DPID_DATA0;
 	results.ok.halt_in = loop(p, 8) && ok;
 
 	ok = to_data1(&pid_bulk_out) &&
-	     control(0x02, REQ_SET_FEATURE, FEAT_ENDPOINT_HALT, CORE_EP_BULK_OUT, NULL, 0, NULL) ==
-		     X_OK &&
+	     dwc_host_control(0x02, REQ_SET_FEATURE, FEAT_ENDPOINT_HALT, CORE_EP_BULK_OUT, NULL, 0, NULL) ==
+		     DWC_OK &&
 	     get_status(2, CORE_EP_BULK_OUT) == 1 &&
-	     xfer_out(CH_BULK_OUT, CORE_EP_BULK_OUT, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS, p, 8,
-		      &pid_bulk_out) == X_STALL &&
-	     control(0x02, REQ_CLEAR_FEATURE, FEAT_ENDPOINT_HALT, CORE_EP_BULK_OUT, NULL, 0,
-		     NULL) == X_OK &&
+	     dwc_host_out(CH_BULK_OUT, CORE_EP_BULK_OUT, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS, p, 8,
+		      &pid_bulk_out) == DWC_STALL &&
+	     dwc_host_control(0x02, REQ_CLEAR_FEATURE, FEAT_ENDPOINT_HALT, CORE_EP_BULK_OUT, NULL, 0,
+		     NULL) == DWC_OK &&
 	     get_status(2, CORE_EP_BULK_OUT) == 0;
 	pid_bulk_out = OTG_HCTSIZ_DPID_DATA0;
 	p[0] = 0x22;
@@ -1052,9 +646,9 @@ static bool halt_tests(void)
 
 	results.stage = ST_APP_STALL;
 	ok = to_data1(&pid_bulk_in) &&
-	     vendor_out(CORE_REQ_STALL, 1, CORE_EP_BULK_IN, NULL, 0) == X_OK &&
-	     get_status(2, CORE_EP_BULK_IN) == 1 && bulk_in_once() == X_STALL &&
-	     vendor_out(CORE_REQ_STALL, 0, CORE_EP_BULK_IN, NULL, 0) == X_OK &&
+	     vendor_out(CORE_REQ_STALL, 1, CORE_EP_BULK_IN, NULL, 0) == DWC_OK &&
+	     get_status(2, CORE_EP_BULK_IN) == 1 && bulk_in_once() == DWC_STALL &&
+	     vendor_out(CORE_REQ_STALL, 0, CORE_EP_BULK_IN, NULL, 0) == DWC_OK &&
 	     get_status(2, CORE_EP_BULK_IN) == 0;
 	pid_bulk_in = OTG_HCTSIZ_DPID_DATA0;
 	p[0] = 0x2A;
@@ -1063,13 +657,13 @@ static bool halt_tests(void)
 	/* NAK: the OUT is held off (the host gives up after 1 s), then goes. */
 	results.stage = ST_NAK;
 	p[0] = 0x33;
-	ok = vendor_out(CORE_REQ_NAK, 1, CORE_EP_BULK_OUT, NULL, 0) == X_OK;
-	const uint32_t naks = results.naks;
+	ok = vendor_out(CORE_REQ_NAK, 1, CORE_EP_BULK_OUT, NULL, 0) == DWC_OK;
+	const uint32_t naks = dwc_host.naks;
 
-	ok = ok && xfer_out(CH_BULK_OUT, CORE_EP_BULK_OUT, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS, p,
-			    8, &pid_bulk_out) == X_TIMEOUT;
-	results.nak_count = results.naks - naks;
-	ok = ok && vendor_out(CORE_REQ_NAK, 0, CORE_EP_BULK_OUT, NULL, 0) == X_OK;
+	ok = ok && dwc_host_out(CH_BULK_OUT, CORE_EP_BULK_OUT, OTG_HCCHAR_EPTYP_BULK, CORE_BULK_MPS, p,
+			    8, &pid_bulk_out) == DWC_TIMEOUT;
+	results.nak_count = dwc_host.naks - naks;
+	ok = ok && vendor_out(CORE_REQ_NAK, 0, CORE_EP_BULK_OUT, NULL, 0) == DWC_OK;
 	results.ok.nak = ok && results.nak_count >= 100 && loop(p, 8);
 	return true;
 }
@@ -1082,8 +676,8 @@ static void read_interrupt(uint32_t count, volatile uint32_t *got, volatile uint
 	for (uint32_t i = 0; i < count; i++) {
 		uint32_t p[2], n;
 
-		if (xfer_in(CH_INT_IN, CORE_EP_INT_IN & 0x0F, OTG_HCCHAR_EPTYP_INTERRUPT,
-			    CORE_INT_MPS, p, sizeof(p), &n, &pid_int) != X_OK || n != sizeof(p)) {
+		if (dwc_host_in(CH_INT_IN, CORE_EP_INT_IN & 0x0F, OTG_HCCHAR_EPTYP_INTERRUPT,
+			    CORE_INT_MPS, p, sizeof(p), &n, &pid_int) != DWC_OK || n != sizeof(p)) {
 			return;
 		}
 		if (*got && p[0] != last + 1) {
@@ -1103,7 +697,7 @@ static uint32_t read_iso(uint32_t frames, bool record)
 	for (uint32_t f = 0; f < frames; f++) {
 		uint32_t n;
 
-		if (iso_in(b, &n) != X_OK) {
+		if (dwc_host_iso_in(CH_ISO_IN, CORE_EP_ISO_IN & 0x0F, CORE_ISO_MPS, b, &n) != DWC_OK) {
 			if (record) {
 				results.iso_in_err++;
 			}
@@ -1161,19 +755,19 @@ static bool periodic_tests(void)
 	if (!get_stats(&s0)) {
 		return false;
 	}
-	bool ok = get_interface(1, &alt) == X_OK && alt == 0 &&
-		  get_interface(0, &alt) == X_OK && alt == 0;
+	bool ok = get_interface(1, &alt) == DWC_OK && alt == 0 &&
+		  get_interface(0, &alt) == DWC_OK && alt == 0;
 
-	ok = set_interface(1, 1) == X_OK && ok;
-	ok = get_interface(1, &alt) == X_OK && alt == 1 && ok;
+	ok = set_interface(1, 1) == DWC_OK && ok;
+	ok = get_interface(1, &alt) == DWC_OK && alt == 1 && ok;
 	if (!get_stats(&s1)) {
 		return false;
 	}
 	ok = ok && s1.altsettings == s0.altsettings + 1 && s1.last_altsetting == 0x0101;
-	ok = set_interface(0, 1) == X_STALL && ok;	/* interface 0 has one setting */
-	ok = set_interface(1, 2) == X_STALL && ok;	/* interface 1 has two */
-	ok = set_interface(2, 0) == X_STALL && ok;	/* no interface 2 */
-	results.ok.altsetting = ok && get_interface(1, &alt) == X_OK && alt == 1;
+	ok = set_interface(0, 1) == DWC_STALL && ok;	/* interface 0 has one setting */
+	ok = set_interface(1, 2) == DWC_STALL && ok;	/* interface 1 has two */
+	ok = set_interface(2, 0) == DWC_STALL && ok;	/* no interface 2 */
+	results.ok.altsetting = ok && get_interface(1, &alt) == DWC_OK && alt == 1;
 
 	results.stage = ST_INTERRUPT;
 	uint32_t start = dwt_read_cycle_counter();
@@ -1199,7 +793,7 @@ static bool periodic_tests(void)
 		for (uint32_t i = 4; i < CORE_ISO_MPS; i++) {
 			b[i] = core_pattern(i, seq);
 		}
-		if (iso_out(b, CORE_ISO_MPS) == X_OK) {
+		if (dwc_host_iso_out(CH_ISO_OUT, CORE_EP_ISO_OUT, CORE_ISO_MPS, b, CORE_ISO_MPS) == DWC_OK) {
 			results.iso_out_sent++;
 		}
 	}
@@ -1224,7 +818,7 @@ static bool periodic_tests(void)
 	memcpy((void *)results.txf_before, s0.txf, sizeof(s0.txf));
 	ok = true;
 	for (unsigned i = 0; i < ALT_REPEATS && ok; i++) {
-		ok = set_interface(1, 0) == X_OK && set_interface(1, 1) == X_OK;
+		ok = set_interface(1, 0) == DWC_OK && set_interface(1, 1) == DWC_OK;
 	}
 	uint32_t gaps = 0;
 
@@ -1239,7 +833,7 @@ static bool periodic_tests(void)
 				memcmp(s0.txf, s1.txf, sizeof(s0.txf)) == 0 &&
 				results.repeat_iso_data >= 19 && results.txf_end <= FIFO_WORDS;
 
-	return set_interface(1, 0) == X_OK;
+	return set_interface(1, 0) == DWC_OK;
 }
 
 static bool bus_tests(void)
@@ -1264,11 +858,11 @@ static bool bus_tests(void)
 
 	/* Suspend (no SOFs) for 30 ms, then resume signalling for 20 ms. */
 	results.stage = ST_SUSPEND;
-	OTG_FS_HPRT = (OTG_FS_HPRT & ~HPRT_W1C) | OTG_HPRT_PSUSP;
+	OTG_FS_HPRT = (OTG_FS_HPRT & ~DWC_HOST_HPRT_W1C) | OTG_HPRT_PSUSP;
 	delay_ms(30);
-	OTG_FS_HPRT = (OTG_FS_HPRT & ~HPRT_W1C) | OTG_HPRT_PRES;
+	OTG_FS_HPRT = (OTG_FS_HPRT & ~DWC_HOST_HPRT_W1C) | OTG_HPRT_PRES;
 	delay_ms(20);
-	OTG_FS_HPRT = OTG_FS_HPRT & ~(HPRT_W1C | OTG_HPRT_PRES);
+	OTG_FS_HPRT = OTG_FS_HPRT & ~(DWC_HOST_HPRT_W1C | OTG_HPRT_PRES);
 	delay_ms(10);
 	if (!get_stats(&s1)) {
 		return false;
@@ -1319,7 +913,7 @@ static bool descriptor_tests(void)
 	uint32_t n;
 
 	results.stage = ST_BOS;
-	if (control(0x80, REQ_GET_DESCRIPTOR, 0x0F00, 0, d, 5, &n) != X_OK || n != 5) {
+	if (dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0F00, 0, d, 5, &n) != DWC_OK || n != 5) {
 		return false;
 	}
 	const uint16_t total = d[2] | d[3] << 8;
@@ -1327,7 +921,7 @@ static bool descriptor_tests(void)
 	if (total != 33 || d[1] != 15 || d[4] != 1) {
 		return true;
 	}
-	if (control(0x80, REQ_GET_DESCRIPTOR, 0x0F00, 0, d, total, &n) != X_OK || n != total) {
+	if (dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0F00, 0, d, total, &n) != DWC_OK || n != total) {
 		return false;
 	}
 	results.ok.bos = d[5] == 28 && d[6] == 16 && d[7] == 5 &&
@@ -1340,16 +934,16 @@ static bool descriptor_tests(void)
 
 	expected_ms_set(e);
 	memset(buf, 0, sizeof(buf));
-	if (vendor_in(CORE_MS_VENDOR_CODE, 0, 7, buf, MS_SET_LEN, &n) != X_OK) {
+	if (vendor_in(CORE_MS_VENDOR_CODE, 0, 7, buf, MS_SET_LEN, &n) != DWC_OK) {
 		return false;
 	}
 	results.ms_first_diff = n == MS_SET_LEN ? first_diff(buf, e, MS_SET_LEN) : 0xFFFF;
 	results.ok.ms_os = !results.ms_first_diff;
 
 	memset(buf, 0, sizeof(buf));
-	results.ok.ms_os_short = vendor_in(CORE_MS_VENDOR_CODE, 0, 7, buf, 10, &n) == X_OK &&
+	results.ok.ms_os_short = vendor_in(CORE_MS_VENDOR_CODE, 0, 7, buf, 10, &n) == DWC_OK &&
 				 n == 10 && memcmp(buf, e, 10) == 0 &&
-				 vendor_in(CORE_REQ_PATTERN, 16, 10, buf, 16, &n) == X_OK &&
+				 vendor_in(CORE_REQ_PATTERN, 16, 10, buf, 16, &n) == DWC_OK &&
 				 n == 16 && pattern_ok(buf, 16, 10);
 	return true;
 }
@@ -1360,26 +954,26 @@ static bool unconfigured_tests(void)
 	struct core_stats s0, s1;
 	uint8_t c = 0xFF;
 	uint32_t n, alt;
-	enum xfer r;
+	enum dwc_xfer r;
 
 	results.stage = ST_CONFIG0;
-	if (control(0x00, REQ_SET_CONFIGURATION, 0, 0, NULL, 0, NULL) != X_OK) {
+	if (dwc_host_control(0x00, REQ_SET_CONFIGURATION, 0, 0, NULL, 0, NULL) != DWC_OK) {
 		return false;
 	}
-	results.ok.config0 = control(0x80, REQ_GET_CONFIGURATION, 0, 0, &c, 1, &n) == X_OK &&
+	results.ok.config0 = dwc_host_control(0x80, REQ_GET_CONFIGURATION, 0, 0, &c, 1, &n) == DWC_OK &&
 			     n == 1 && c == 0 && get_stats(&s0) && s0.last_config == 0;
 
 	results.stage = ST_UNCONFIGURED;
-	r = control(0x80, REQ_GET_DESCRIPTOR, 0x0201, 0, buf, 9, &n);
+	r = dwc_host_control(0x80, REQ_GET_DESCRIPTOR, 0x0201, 0, buf, 9, &n);
 	results.conf_index_result = r | n << 8;
-	results.ok.conf_index = r == X_STALL;
+	results.ok.conf_index = r == DWC_STALL;
 
 	r = get_interface(1, &alt);
-	results.get_iface_result = r | (r == X_OK ? (alt + 1) << 8 : 0);
-	const enum xfer r2 = set_interface(1, 1);
+	results.get_iface_result = r | (r == DWC_OK ? (alt + 1) << 8 : 0);
+	const enum dwc_xfer r2 = set_interface(1, 1);
 
 	results.set_iface_result = r2;
-	results.ok.unconf_iface = r == X_STALL && r2 == X_STALL;
+	results.ok.unconf_iface = r == DWC_STALL && r2 == DWC_STALL;
 
 	/* Port reset: the reset callback, enumeration, configuration, data. */
 	results.stage = ST_RESET;
@@ -1391,9 +985,9 @@ static bool unconfigured_tests(void)
 	}
 	results.stage = ST_RESET;
 	c = 0xFF;
-	bool ok = control(0x80, REQ_GET_CONFIGURATION, 0, 0, &c, 1, &n) == X_OK && c == 0;
+	bool ok = dwc_host_control(0x80, REQ_GET_CONFIGURATION, 0, 0, &c, 1, &n) == DWC_OK && c == 0;
 
-	ok = control(0x00, REQ_SET_CONFIGURATION, 1, 0, NULL, 0, NULL) == X_OK && ok;
+	ok = dwc_host_control(0x00, REQ_SET_CONFIGURATION, 1, 0, NULL, 0, NULL) == DWC_OK && ok;
 	ok = get_stats(&s1) && ok;
 	results.ok.reset = ok && (s0.magic != CORE_MAGIC || s1.resets > s0.resets) &&
 			   loop_seed(CORE_BULK_MPS, 123);
@@ -1436,7 +1030,7 @@ static bool run(void)
 		const enum stage at = results.stage;
 
 		if (!port_up() || !enumerate() ||
-		    control(0x00, REQ_SET_CONFIGURATION, 1, 0, NULL, 0, NULL) != X_OK) {
+		    dwc_host_control(0x00, REQ_SET_CONFIGURATION, 1, 0, NULL, 0, NULL) != DWC_OK) {
 			return false;
 		}
 		results.failed_stage = at;
@@ -1458,6 +1052,9 @@ int main(void)
 	if (run()) {
 		results.stage = ST_DONE;
 	}
+	results.mps0 = dwc_host.mps0;
+	results.naks = dwc_host.naks;
+	results.last_hcint = dwc_host.last_hcint;
 
 	const volatile uint8_t *c = (const volatile uint8_t *)&results.ok;
 	bool pass = true;
