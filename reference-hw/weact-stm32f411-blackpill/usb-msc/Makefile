@@ -1,3 +1,3 @@
-PROJECT := usb-msc-article
+PROJECT := usb-msc
 SRCS    := main.c
 include ../board.mk

@@ -1,31 +1,40 @@
 /*
- * USB host test against a USB device test article, with no PC: this
- * board (OTG FS core as host, see board.h) tests a libopencm3 USB mass-
- * storage device, so both ends of the link are libopencm3.
+ * USB host self-test: the F411's OTG FS core as a USB host, reading a USB
+ * mass-storage device (a USB stick) on the USB-C port through an OTG
+ * adapter, on the modified Black Pill (see board.h: 5V-VBUS bridge closed,
+ * powered from the ST-LINK's 5 V). Read-only: nothing is ever written to
+ * the stick. The same test as the F446's, on the older OTG core (Synopsys
+ * 2.81a against the F446's 3.20a).
  *
- * The article is an unmodified WeAct Black Pill (STM32F411) on this
- * board's USB-C port through an OTG adapter, powered by its VBUS, running
- * usb-msc-article (loaded beforehand, see the README).
+ * libopencm3 has no USB host stack, only the OTG core's host register
+ * definitions (usb/dwc/otg_common.h, otg_fs.h), so this test carries a
+ * minimal polled host (slave mode, no DMA) built on those definitions,
+ * plus USB mass-storage bulk-only transport and a few SCSI commands:
  *
- *  1. VBUS (PA9), host mode, port reset, enumeration, as in
- *     usb-host-msc-selftest; the device must be the article (1209:0002)
- *     with a mass-storage interface.
- *  2. libopencm3's MSC class on the device side, this host on the other:
- *     INQUIRY, TEST UNIT READY, READ CAPACITY (16384 x 512), block 0 (the
- *     MBR, compared whole), 1 MiB read throughput, every byte of the 8 MiB
- *     disk checked against the generated pattern (article.h).
- *  3. Errors, from libopencm3's MSC class: a READ(10) past the end must
- *     fail with ILLEGAL REQUEST / LBA OUT OF RANGE; MODE SENSE(6) must
- *     report the disk write protected; a WRITE(10) must fail with DATA
- *     PROTECT / WRITE PROTECTED; and then block 0 must still read back as
- *     the MBR (the bulk pipes stayed in step, nothing was written).
- *  4. Reset recovery: a WRITE(10) abandoned after its CBW, then a USB
- *     reset and a new enumeration; the device must take the next command
- *     (INQUIRY) instead of waiting for the abandoned data.
+ *  1. VBUS: this board has no VBUS switch, ID pin or overcurrent flag;
+ *     VBUS is on whenever the board is powered. PA9 (wired to 5V) must
+ *     read high with its pull-down: 5 V is there for the stick.
+ *  2. Core reset into forced host mode, FIFOs, then the port: connect,
+ *     reset, enable, speed (full speed expected).
+ *  3. Enumeration on control channels: device descriptor (8 bytes at
+ *     address 0, then all 18 at address 1 after SET_ADDRESS), the
+ *     configuration descriptor, the mass-storage interface (class 8,
+ *     SCSI 0x06, bulk-only 0x50) and its bulk endpoints, the product
+ *     strings, SET_CONFIGURATION.
+ *  4. Bulk-only transport: INQUIRY, TEST UNIT READY (with REQUEST SENSE,
+ *     retried: sticks report a unit attention at first), READ CAPACITY(10),
+ *     READ(10) of sector 0 (0x55AA boot signature).
+ *  5. Read throughput: 1 MiB of READ(10)s, 32 KiB each, from sector 0 on;
+ *     then the last 32 KiB is read again and must match (CRC-32), which
+ *     catches data lost or reordered in the FIFO handling.
  *
- * Results are in `results`; `stage` names where a failure happened. The
- * LED stays on when everything passes and flashes quickly when anything
- * fails.
+ * Wiring: the ST-LINK's SWDIO/SWCLK/GND and its 5V pin to the board's 5V
+ * pin; PA9 to 5V; a USB-C OTG adapter (USB-C plug to USB-A socket) with
+ * the stick in the USB-C port. Never a PC cable in the USB-C port.
+ *
+ * Results are in `results` for the debugger; `stage` names where a
+ * failure happened. The LED stays on when everything passes and flashes
+ * quickly when anything fails.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -35,7 +44,6 @@
 #include <libopencm3/stm32/rcc.h>
 #include <libopencm3/usb/dwc/otg_fs.h>
 #include "board.h"
-#include "article.h"
 
 /*
  * Field shifts libopencm3 doesn't define for the host registers (it has
@@ -66,18 +74,15 @@
 
 enum stage {
 	ST_START, ST_NO_VBUS, ST_CORE_RESET, ST_CONNECT, ST_PORT_ENABLE, ST_DEV_DESC8, ST_SET_ADDRESS,
-	ST_DEV_DESC, ST_CONF_DESC, ST_NO_MSC, ST_SET_CONFIG, ST_UNKNOWN_DEVICE,
-	ST_INQUIRY, ST_UNIT_READY, ST_CAPACITY,
-	ST_READ0, ST_THROUGHPUT, ST_PATTERN, ST_RANGE, ST_MODE_SENSE, ST_WRITE,
-	ST_AFTER, ST_RECOVER, ST_DONE
+	ST_DEV_DESC, ST_CONF_DESC, ST_NO_MSC, ST_SET_CONFIG, ST_INQUIRY,
+	ST_UNIT_READY, ST_CAPACITY, ST_READ0, ST_THROUGHPUT, ST_DONE
 };
 
 enum xfer { X_OK, X_STALL, X_ERROR, X_TIMEOUT };
 
 enum {
-	OK_VBUS, OK_PORT, OK_ENUM, OK_INQUIRY, OK_READY,
-	OK_CAPACITY, OK_SECTOR0, OK_TPUT, OK_PATTERN, OK_RANGE, OK_WP, OK_WRITE,
-	OK_AFTER, OK_RECOVER, NOK
+	OK_VBUS, OK_PORT, OK_ENUM, OK_MSC, OK_INQUIRY, OK_READY,
+	OK_CAPACITY, OK_SECTOR0, OK_TPUT, OK_REREAD, NOK
 };
 
 struct results {
@@ -90,22 +95,18 @@ struct results {
 	uint16_t vid, pid, bcd_usb;
 	uint8_t mps0;
 	uint8_t config_value;
-	char manufacturer[32], product[32], serial[32];
 	uint8_t msc_iface, ep_out, ep_in;
 	uint16_t mps_out, mps_in;
+	char manufacturer[32], product[32], serial[32];
 	char inq_vendor[9], inq_product[17], inq_rev[5];
 	uint32_t ready_tries;		/* TEST UNIT READYs until ready */
 	uint32_t sense;			/* last sense: key << 16 | ASC << 8 | ASCQ */
 	uint32_t blocks, block_size;	/* READ CAPACITY */
+	uint32_t capacity_mib;
+	uint16_t sig;			/* sector 0 bytes 510-511 */
+	uint8_t part_type[4];		/* MBR partition types */
 	uint32_t tput_kib_s;		/* KiB/s over TPUT_BYTES */
-	uint32_t pattern_blocks;	/* blocks checked against the pattern */
-	uint32_t pattern_bad;		/* blocks that didn't match */
-	uint32_t first_bad_lba;
-	uint32_t range_passed;		/* READ(10) past the end: CSW said passed */
-	uint32_t range_sense;		/* its sense: key << 16 | ASC << 8 | ASCQ */
-	uint32_t mode_param;		/* MODE SENSE(6) device-specific byte (WP 0x80) */
-	uint32_t write_passed;		/* WRITE(10) to block 0: CSW said passed */
-	uint32_t write_sense;		/* its sense */
+	uint32_t reread_crc[2];		/* CRC-32 of the last chunk, read twice */
 	uint32_t naks;			/* NAKs retried (all transfers) */
 	uint32_t last_hcint;		/* HCINT of the last failed transfer */
 	uint32_t ok;
@@ -493,45 +494,46 @@ static bool enumerate(void)
 		return false;
 	}
 	results.config_value = d[5];
-
-	/* Mass storage (SCSI, bulk-only) with its bulk pair. */
-	bool msc_if = false;
-
-	for (unsigned i = 0; i + 1 < n && d[i] >= 2; i += d[i]) {
-		if (d[i + 1] == 4) {	/* interface */
-			msc_if = d[i + 5] == 8 && d[i + 6] == 6 && d[i + 7] == 0x50;
-			if (msc_if) {
-				results.msc_iface = d[i + 2];
-			}
-		} else if (d[i + 1] == 5 && msc_if && (d[i + 3] & 3) == 2) {
-			const uint8_t ep = d[i + 2];
-			const uint16_t mps = d[i + 4] | d[i + 5] << 8;
-
-			if (ep & 0x80) {
-				results.ep_in = ep & 0x0F;
-				results.mps_in = mps;
-			} else {
-				results.ep_out = ep & 0x0F;
-				results.mps_out = mps;
-			}
-		}
-	}
+	/* Strings before the class check, so any device is named. */
 	(void)get_string(i_manuf, results.manufacturer, sizeof(results.manufacturer));
 	(void)get_string(i_product, results.product, sizeof(results.product));
 	(void)get_string(i_serial, results.serial, sizeof(results.serial));
 
-	if (results.vid != ARTICLE_VID || results.pid != ARTICLE_PID) {
-		results.stage = ST_UNKNOWN_DEVICE;
+	/* The first mass-storage, SCSI, bulk-only interface and its bulk pair. */
+	results.stage = ST_NO_MSC;
+	bool in_msc = false, found = false;
+
+	for (unsigned i = 0; i + 1 < n && d[i] >= 2; i += d[i]) {
+		if (d[i + 1] == 4) {	/* interface */
+			if (found) {
+				break;
+			}
+			in_msc = d[i + 5] == 8 && d[i + 6] == 6 && d[i + 7] == 0x50;
+			if (in_msc) {
+				results.msc_iface = d[i + 2];
+			}
+		} else if (d[i + 1] == 5 && in_msc && (d[i + 3] & 3) == 2) {	/* bulk */
+			const uint16_t mps = d[i + 4] | d[i + 5] << 8;
+
+			if (d[i + 2] & 0x80) {
+				results.ep_in = d[i + 2] & 0x0F;
+				results.mps_in = mps;
+			} else {
+				results.ep_out = d[i + 2] & 0x0F;
+				results.mps_out = mps;
+			}
+			found = results.ep_in && results.ep_out;
+		}
+	}
+	if (!found) {
 		return false;
 	}
-	if (!results.ep_in || !results.ep_out) {
-		results.stage = ST_NO_MSC;
-		return false;
-	}
+
 	results.stage = ST_SET_CONFIG;
 	if (control(0x00, 9, results.config_value, 0, NULL, 0, NULL) != X_OK) {
 		return false;
 	}
+	results.ok |= 1U << OK_ENUM;
 	return true;
 }
 
@@ -581,39 +583,6 @@ static bool scsi_in(const uint8_t *cdb, uint8_t cdb_len, void *data, uint32_t le
 	return csw[12] == 0;
 }
 
-/* One SCSI command, data out; true when the CSW says passed. */
-static bool scsi_out(const uint8_t *cdb, uint8_t cdb_len, const void *data, uint32_t len)
-{
-	uint8_t cbw[31] = { 'U', 'S', 'B', 'C' };
-	uint8_t csw[64];
-	uint32_t cn = 0;
-
-	tag++;
-	memcpy(&cbw[4], &tag, 4);
-	memcpy(&cbw[8], &len, 4);
-	cbw[12] = 0x00;		/* data out */
-	cbw[13] = 0;		/* LUN */
-	cbw[14] = cdb_len;
-	memcpy(&cbw[15], cdb, cdb_len);
-
-	if (bulk_out(cbw, sizeof(cbw)) != X_OK) {
-		return false;
-	}
-	/* bulk_out() sends one packet: the data goes mps bytes at a time. */
-	for (uint32_t off = 0; off < len; off += results.mps_out) {
-		const uint32_t n = len - off < results.mps_out ? len - off : results.mps_out;
-
-		if (bulk_out((const uint8_t *)data + off, n) != X_OK) {
-			return false;
-		}
-	}
-	if (bulk_in(csw, 13, &cn) != X_OK || cn != 13 || memcmp(csw, "USBS", 4) != 0 ||
-	    memcmp(&csw[4], &tag, 4) != 0) {
-		return false;
-	}
-	return csw[12] == 0;
-}
-
 static void request_sense(void)
 {
 	const uint8_t cdb[6] = { 0x03, 0, 0, 0, 18, 0 };
@@ -651,7 +620,20 @@ static void copy_text(volatile char *out, const uint8_t *in, unsigned n)
 	out[end] = '\0';
 }
 
-static bool msc_tests(void)
+static uint32_t crc32(const uint8_t *p, uint32_t n)
+{
+	uint32_t c = 0xFFFFFFFFU;
+
+	while (n--) {
+		c ^= *p++;
+		for (unsigned k = 0; k < 8; k++) {
+			c = (c >> 1) ^ (0xEDB88320U & -(c & 1U));
+		}
+	}
+	return ~c;
+}
+
+static bool msc(void)
 {
 	uint8_t d[36];
 	uint32_t n;
@@ -665,10 +647,7 @@ static bool msc_tests(void)
 	copy_text(results.inq_vendor, &d[8], 8);
 	copy_text(results.inq_product, &d[16], 16);
 	copy_text(results.inq_rev, &d[32], 4);
-	if (strcmp((const char *)results.inq_vendor, "HITL") == 0 &&
-	    strcmp((const char *)results.inq_product, "MSC article") == 0) {
-		results.ok |= 1U << OK_INQUIRY;
-	}
+	results.ok |= 1U << OK_MSC | 1U << OK_INQUIRY;
 
 	results.stage = ST_UNIT_READY;
 	const uint8_t tur[6] = { 0 };
@@ -695,27 +674,27 @@ static bool msc_tests(void)
 	}
 	results.blocks = ((uint32_t)d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]) + 1;
 	results.block_size = (uint32_t)d[4] << 24 | d[5] << 16 | d[6] << 8 | d[7];
-	if (results.block_size != 512) {
+	results.capacity_mib = (uint32_t)((uint64_t)results.blocks * results.block_size >> 20);
+	if (results.block_size != 512 || results.blocks < 2048) {
 		return false;
 	}
-	if (results.blocks == ARTICLE_BLOCKS) {
-		results.ok |= 1U << OK_CAPACITY;
-	}
+	results.ok |= 1U << OK_CAPACITY;
 
 	results.stage = ST_READ0;
-	uint8_t mbr[512];
-
-	article_mbr(mbr);
 	if (!read10(0, 1, buf)) {
 		return false;
 	}
-	if (memcmp(buf, mbr, 512) == 0) {
+	results.sig = buf[510] | buf[511] << 8;
+	for (unsigned i = 0; i < 4; i++) {
+		results.part_type[i] = buf[446 + 16 * i + 4];
+	}
+	if (results.sig == 0xAA55) {
 		results.ok |= 1U << OK_SECTOR0;
 	}
 
 	results.stage = ST_THROUGHPUT;
 	const uint16_t per = TPUT_CHUNK / 512;
-	uint32_t start = dwt_read_cycle_counter();
+	const uint32_t start = dwt_read_cycle_counter();
 
 	for (uint32_t done = 0; done < TPUT_BYTES; done += TPUT_CHUNK) {
 		if (!read10(done / 512, per, buf)) {
@@ -729,103 +708,15 @@ static bool msc_tests(void)
 		results.ok |= 1U << OK_TPUT;
 	}
 
-	/* Every block of the disk against the pattern. */
-	results.stage = ST_PATTERN;
-	for (uint32_t lba = 0; lba < ARTICLE_BLOCKS; lba += per) {
-		if (!read10(lba, per, buf)) {
-			return false;
-		}
-		for (uint32_t b = 0; b < per; b++) {
-			const uint8_t *blk = buf + 512 * b;
-			bool ok = true;
+	const uint32_t last = (TPUT_BYTES - TPUT_CHUNK) / 512;
 
-			if (lba + b == 0) {
-				ok = memcmp(blk, mbr, 512) == 0;
-			} else {
-				for (uint32_t i = 0; i < 128 && ok; i++) {
-					uint32_t w;
-
-					memcpy(&w, blk + 4 * i, 4);
-					ok = w == article_word(lba + b, i);
-				}
-			}
-			if (!ok && !results.pattern_bad++) {
-				results.first_bad_lba = lba + b;
-			}
-			results.pattern_blocks++;
-		}
-	}
-	if (!results.pattern_bad && results.pattern_blocks == ARTICLE_BLOCKS) {
-		results.ok |= 1U << OK_PATTERN;
-	}
-
-	/* Past the end: ILLEGAL REQUEST, LBA OUT OF RANGE. */
-	results.stage = ST_RANGE;
-	const uint32_t lba = ARTICLE_BLOCKS;
-	const uint8_t cdb[10] = { 0x28, 0, (uint8_t)(lba >> 24), (uint8_t)(lba >> 16),
-				  (uint8_t)(lba >> 8), (uint8_t)lba, 0, 0, 1, 0 };
-
-	results.range_passed = scsi_in(cdb, 10, buf, 512, &n);
-	results.sense = 0;
-	request_sense();
-	results.range_sense = results.sense;
-	if (!results.range_passed && results.range_sense == 0x052100) {
-		results.ok |= 1U << OK_RANGE;
-	}
-
-	/* MODE SENSE(6): write protected (device-specific parameter bit 7). */
-	results.stage = ST_MODE_SENSE;
-	const uint8_t ms6[6] = { 0x1A, 0, 0x3F, 0, 4, 0 };
-
-	if (!scsi_in(ms6, 6, d, 4, &n) || n < 3) {
+	results.reread_crc[0] = crc32(buf, TPUT_CHUNK);
+	if (!read10(last, per, buf)) {
 		return false;
 	}
-	results.mode_param = d[2];
-	if (d[2] & 0x80) {
-		results.ok |= 1U << OK_WP;
-	}
-
-	/* WRITE(10) of block 0 (zeros): DATA PROTECT, WRITE PROTECTED. */
-	results.stage = ST_WRITE;
-	const uint8_t w10[10] = { 0x2A, 0, 0, 0, 0, 0, 0, 0, 1, 0 };
-
-	memset(buf, 0, 512);
-	results.write_passed = scsi_out(w10, 10, buf, 512);
-	results.sense = 0;
-	request_sense();
-	results.write_sense = results.sense;
-	if (!results.write_passed && results.write_sense == 0x072700) {
-		results.ok |= 1U << OK_WRITE;
-	}
-
-	/* Still in step, and block 0 unchanged. */
-	results.stage = ST_AFTER;
-	if (read10(0, 1, buf) && memcmp(buf, mbr, 512) == 0) {
-		results.ok |= 1U << OK_AFTER;
-	}
-
-	/* Reset recovery: CBW of a WRITE(10), no data, then reset. */
-	results.stage = ST_RECOVER;
-	uint8_t cbw[31] = { 'U', 'S', 'B', 'C' };
-	const uint32_t wlen = 512;
-
-	tag++;
-	memcpy(&cbw[4], &tag, 4);
-	memcpy(&cbw[8], &wlen, 4);
-	cbw[14] = 10;
-	memcpy(&cbw[15], w10, 10);
-	if (bulk_out(cbw, sizeof(cbw)) != X_OK) {
-		return false;
-	}
-	dev_addr = 0;
-	bulk_pid_out = OTG_HCTSIZ_DPID_DATA0;
-	bulk_pid_in = OTG_HCTSIZ_DPID_DATA0;
-	if (!port_up() || !enumerate()) {
-		return false;
-	}
-	results.stage = ST_RECOVER;
-	if (scsi_in(inq, 6, d, 36, &n) && n == 36 && memcmp(&d[8], "HITL", 4) == 0) {
-		results.ok |= 1U << OK_RECOVER;
+	results.reread_crc[1] = crc32(buf, TPUT_CHUNK);
+	if (results.reread_crc[0] == results.reread_crc[1]) {
+		results.ok |= 1U << OK_REREAD;
 	}
 	return true;
 }
@@ -861,11 +752,8 @@ int main(void)
 		results.stage = ST_CORE_RESET;
 		if (core_init() && port_up()) {
 			results.ok |= 1U << OK_PORT;
-			if (enumerate()) {
-				results.ok |= 1U << OK_ENUM;
-				if (msc_tests()) {
-					results.stage = ST_DONE;
-				}
+			if (enumerate() && msc()) {
+				results.stage = ST_DONE;
 			}
 		}
 	}

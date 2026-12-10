@@ -12,9 +12,13 @@ anything fails.
 ## Targets
 
 One directory per processor, with one directory per board under it, named
-after `BOARD` in that board's `board.mk`. A board directory is one **test
-rig**: one setup of board, harness and attached hardware that all its
-tests share. A board used in two rigs has two directories.
+after `BOARD` in that board's `board.mk`: these hold what is **under
+test**. A board directory is one setup of board, harness and attached
+hardware that all its tests share; a suffix says what a board is set up
+for (`-otg`: modified or wired as a USB host), and a stock board has
+none. Test equipment that happens to run on a spare board is kept apart,
+in [`reference-hw/`](reference-hw/README.md), and code the tests share
+is in `app-test-lib/`.
 
 ### Regression (standard harness)
 
@@ -24,23 +28,29 @@ tests, a cable to the PC.
 | Processor | Board | Tests |
 |---|---|---|
 | STM32H503 | [`stm32h503/weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | RCC/USB, ADC, CRC (programmable), DAC, DMA, I2C, I3C, LPTIM, RTC, SPI, timers, USART |
-| STM32F411 | [`stm32f411/weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | RCC/USB (incl. VBUS sensing), ADC, CRC, DMA, I2C, RTC, SPI, timers, USART |
+| STM32F411 | [`stm32f411/weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | RCC/USB (incl. VBUS sensing), ADC, CRC, DMA, I2C, RTC, SPI, timers, USART; the USB device core as the DUT for the USB host board (below) |
 | STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB device (incl. VBUS sensing), ADC, CAN, CRC, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
-| STM32F446 | [`stm32f446/weact-stm32f446-coreboard`](stm32f446/weact-stm32f446-coreboard/README.md) | RCC with a real HSE crystal, USB device (incl. VBUS sensing), and the USB core test article on the F411 rig (the newer OTG core): a second F446 board |
+| STM32F446 | [`stm32f446/weact-stm32f446-coreboard`](stm32f446/weact-stm32f446-coreboard/README.md) | RCC with a real HSE crystal, USB device (incl. VBUS sensing), and the USB device core as the DUT for the F411 USB host board (the newer OTG core): a second F446 board |
 | STM32F103 | [`stm32f103/weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | RCC/USB, ADC, CRC, DMA, I2C, RTC, SPI, timers, USART |
 
-### USB OTG (separate rig)
+### USB host (separate setup)
 
 The OTG FS core as a USB host: an OTG adapter on the board's USB port, a
-VBUS supply, and a USB device to test against (a USB stick, or the test
-article: a second board running libopencm3 USB device firmware, with its
-own debug probe). No PC on that port.
+VBUS supply, and a USB device on the other end, each with its own debug
+probe. No PC on that port. The device is one of:
 
-| Processor | Board | Rig | Tests |
+- a shop USB stick;
+- the **reference mass-storage device**
+  ([`reference-hw`](reference-hw/README.md)): libopencm3 firmware with a
+  disk generated the same way every run, so nothing is preloaded and
+  every byte is checked;
+- a **DUT** running `usb-core` (an F411 Black Pill or the WeAct F446),
+  when the host board drives the USB device core test.
+
+| Processor | Board | Setup | Tests |
 |---|---|---|---|
-| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | A Black Pill **modified** for host use only (VBUS from the 5V rail), kept separate | USB host: mass storage (stick or test article); libopencm3's MSC device class against it, incl. error handling and write protection; libopencm3's USB device core (control transfers, halt/NAK, alternate settings, interrupt and isochronous, BOS/Microsoft OS 2.0, callbacks) |
-| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-article`](stm32f411/weact-stm32f411-blackpill-article/README.md) | The **test article**: an unmodified Black Pill on the F411 rig's USB-C port, debugged through the NUCLEO-F446ZE's on-board ST-LINK | None of its own: device firmware (MSC, USB core) for the rig's host tests |
-| STM32F446 | [`stm32f446/st-nucleo-f446ze-otg`](stm32f446/st-nucleo-f446ze-otg/README.md) | The regression NUCLEO-F446ZE, CN13 switched to an OTG adapter (on-board VBUS switch) | USB host: mass storage |
+| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | A Black Pill **modified** for host use only (VBUS from the 5V rail), kept separate | USB host: mass storage (stick, reference device); through the reference device, libopencm3's MSC device class, incl. error handling and write protection; driving a DUT, libopencm3's USB device core (control transfers, halt/NAK, alternate settings, interrupt and isochronous, BOS/Microsoft OS 2.0, callbacks) |
+| STM32F446 | [`stm32f446/st-nucleo-f446ze-otg`](stm32f446/st-nucleo-f446ze-otg/README.md) | The regression NUCLEO-F446ZE, CN13 switched to an OTG adapter (on-board VBUS switch) | USB host: mass storage (stick) |
 
 ## libopencm3 fixes
 
@@ -54,7 +64,7 @@ branch off upstream `master` (`3f5ef9cc`), merged into `stm32h5-dev`.
 |---|---|---|
 | `dwc-rx-fifo-size` | OTG FS/HS device drivers: receive FIFO back to 128/512 words; 38 (upstream since March 2026) is under the minimum, and the F446's 3.20a core never enumerates ([details](stm32f446/st-nucleo-f446ze/README.md#fixed-in-the-fork)) | NUCLEO-F446ZE, WeAct F446, F411 (HS driver untested) |
 | `f4-overdrive` | F4 `rcc_clock_setup_pll()` turns over-drive on above 168 MHz (new `pwr_enable_overdrive()`/`pwr_disable_overdrive()`); `rcc.h` documents the 180 MHz presets' 45 MHz USB clock ([details](stm32f446/st-nucleo-f446ze/README.md#fixed-in-the-fork)) | NUCLEO-F446ZE, WeAct F446 |
-| `usb-msc-errors` | `usb_msc`: range checks, `read_block()`/`write_block()` errors reported, write protection (NULL `write_block`), recovery after a USB reset ([details](stm32f411/weact-stm32f411-blackpill-otg/README.md#status)) | F411 test article, F411 host and Linux |
+| `usb-msc-errors` | `usb_msc`: range checks, `read_block()`/`write_block()` errors reported, write protection (NULL `write_block`), recovery after a USB reset ([details](stm32f411/weact-stm32f411-blackpill-otg/README.md#status)) | F411 reference MSC device, F411 host and Linux |
 | `usb-core-fixes` | USB device core and DWC driver: EP0 STALL on the OUT side too, replies cut to `wLength` and descriptors built within the control buffer, isochronous even/odd frames, no TX FIFO leak on SET_INTERFACE, configuration index and unconfigured GET/SET_INTERFACE range checks, no lost IN completions ([details](stm32f411/weact-stm32f411-blackpill-otg/README.md#status)) | F411 and WeAct F446 as the device, F411 host (other DWC parts build only) |
 | `stm32h5-crc` | H5 CRC support (`stm32/crc.h`, programmable unit) | WeAct H503 |
 
@@ -64,6 +74,9 @@ branch off upstream `master` (`3f5ef9cc`), merged into `stm32h5-dev`.
 libopencm3/                 submodule: cureton/libopencm3, stm32h5-dev branch
 mk/rules.mk                 shared build rules
 mk/rig.mk                   this bench's probes (git-ignored; see rig.mk.example)
+app-test-lib/               code the tests and reference hardware share
+reference-hw/               test equipment (see its README)
+    <board>/                as below; board.mk points at the processor's tools/
 <processor>/
     tools/                  flashing and debugger setup for the processor
     <board>/
@@ -87,10 +100,11 @@ make -C stm32h503/weact-stm32h503-coreboard/adc-selftest results   # once it has
 its result variables (`results` unless the test's Makefile sets
 `RESULTS`) and detaches, leaving it running.
 
-With more than one ST-LINK plugged in, `mk/rig.mk` (copied from
-[`mk/rig.mk.example`](mk/rig.mk.example)) names each board directory's
-ST-LINK by USB product ID (`<board>_STLINK_PID`, or `STLINK_PID=` on the
-command line); `make flash` and `make results` refuse to run without
+With more than one ST-LINK plugged in, your `mk/rig.mk` (copied from
+[`mk/rig.mk.example`](mk/rig.mk.example); every bench wires its own)
+names each board directory's ST-LINK by USB product ID
+(`<board path>_STLINK_PID` or `<board>_STLINK_PID`, or `STLINK_PID=` on
+the command line); `make flash` and `make results` refuse to run without
 one. Both also read the chip's device ID first and stop if it is the
 wrong chip.
 

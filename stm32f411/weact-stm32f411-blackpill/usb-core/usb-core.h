@@ -1,18 +1,18 @@
 /*
- * Shared by the USB core test article (usb-core-article) and the host
- * test that tests it (usb-host-core-selftest): IDs, the vendor requests,
- * the statistics block the article reports, and the data patterns.
+ * Shared by the USB device core test (usb-core, the DUT) and the host
+ * test that drives it (usb-host-core-selftest): IDs, the vendor requests,
+ * the statistics block the DUT reports, and the data patterns.
  *
- * The article is a vendor-class device that uses the parts of
- * libopencm3's USB device API the mass-storage article doesn't: alternate
+ * The DUT is a vendor-class device that uses the parts of libopencm3's
+ * USB device API the mass-storage device doesn't: alternate
  * settings, interrupt and isochronous endpoints, endpoint halt and NAK
  * control, multi-packet control transfers in both directions, BOS and
  * Microsoft OS 2.0 descriptors, an interface association, class-specific
  * descriptor bytes, an extra string, and the reset, suspend, resume and
  * SOF callbacks.
  */
-#ifndef CORE_ARTICLE_H
-#define CORE_ARTICLE_H
+#ifndef USB_CORE_H
+#define USB_CORE_H
 
 #include <stdint.h>
 
@@ -30,7 +30,7 @@
 #define CORE_INT_MPS		8
 #define CORE_ISO_MPS		64
 
-#define CORE_CTRL_BUF		256	/* the article's control buffer */
+#define CORE_CTRL_BUF		256	/* the DUT's control buffer */
 
 /* String indices. */
 #define CORE_STR_LOOPBACK	4
@@ -49,7 +49,7 @@
 enum core_req {
 	/* IN: min(wValue, wLength) bytes of core_pattern(i, wIndex). */
 	CORE_REQ_PATTERN = 0x01,
-	/* OUT: wLength bytes; the article keeps their length and CRC-32. */
+	/* OUT: wLength bytes; the DUT keeps their length and CRC-32. */
 	CORE_REQ_SINK = 0x02,
 	/* IN: struct core_stats. */
 	CORE_REQ_STATS = 0x03,
@@ -72,7 +72,7 @@ enum core_req {
 #define CORE_CONF_LEN		111
 
 /*
- * The article's counters, all little-endian 32-bit words. Counting starts
+ * The DUT's counters, all little-endian 32-bit words. Counting starts
  * at power-up; the host compares before and after.
  */
 struct core_stats {

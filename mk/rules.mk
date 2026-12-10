@@ -29,7 +29,7 @@ include $(OPENCM3_DIR)/mk/genlink-config.mk
 ARCH_FLAGS += -mthumb
 CFLAGS  += $(ARCH_FLAGS) -Os -g3 -std=gnu11 -Wall -Wextra -Wshadow \
 	   -Wstrict-prototypes -Wmissing-prototypes -ffunction-sections \
-	   -fdata-sections -I$(BOARD_DIR) -I.
+	   -fdata-sections -I$(BOARD_DIR) -I. -I$(ROOT)/app-test-lib
 LDFLAGS += $(ARCH_FLAGS) -nostartfiles --specs=nano.specs -T$(LDSCRIPT) \
 	   -Wl,--gc-sections -Wl,-Map=$(BUILD)/$(PROJECT).map
 LDLIBS  += -Wl,--start-group -lc -lgcc -lnosys -Wl,--end-group
@@ -56,15 +56,19 @@ $(BUILD):
 
 # Which ST-LINK reaches this board when more than one is plugged in: the
 # bench's mk/rig.mk (git-ignored; see rig.mk.example) sets
-# <board>_STLINK_PID, or STLINK_PID=0x... on the command line. With two or
-# more ST-LINKs and none chosen, flash and results refuse to run rather
-# than reach whichever board OpenOCD finds first.
+# <board path>_STLINK_PID (the board directory from the top, e.g.
+# stm32f411/weact-stm32f411-blackpill: the same board can be in more
+# than one place) or <board>_STLINK_PID, or STLINK_PID=0x... on the
+# command line. With two or more ST-LINKs and none chosen, flash and
+# results refuse to run rather than reach whichever board OpenOCD finds
+# first.
 -include $(ROOT)/mk/rig.mk
-STLINK_PID ?= $($(BOARD)_STLINK_PID)
+BOARD_PATH := $(patsubst $(ROOT)/%,%,$(BOARD_DIR))
+STLINK_PID ?= $(or $($(BOARD_PATH)_STLINK_PID),$($(BOARD)_STLINK_PID))
 
 probe-check:
 	@if [ -z "$(STLINK_PID)" ] && [ "$$(lsusb -d 0483: 2>/dev/null | grep -ci st-link)" -gt 1 ]; then \
-		echo "More than one ST-LINK is plugged in: set $(BOARD)_STLINK_PID in mk/rig.mk" \
+		echo "More than one ST-LINK is plugged in: set $(BOARD_PATH)_STLINK_PID in mk/rig.mk" \
 		     "(or STLINK_PID=0x... on the command line)." >&2; exit 1; fi
 
 flash: $(BUILD)/$(PROJECT).bin probe-check

@@ -1,12 +1,13 @@
 /*
  * WeAct Studio STM32F411CEU6 "Black Pill" (MiniF4) core board V3.1,
- * unmodified, used as the USB device test article for the OTG rig: it is
- * plugged into the rig's USB-C port through an OTG adapter and powered by
- * the rig's VBUS. Its SWD header goes to its own ST-LINK (see README.md).
+ * unmodified, as reference hardware: the reference mass-storage device
+ * for the USB host tests. It is plugged into the host board's USB-C port
+ * through an OTG adapter and powered by its VBUS. Its SWD header goes to
+ * its own probe (see README.md).
  *
  * LED on PC13, lit when LOW (to 3.3 V through 1.5k). KEY on PA0, to ground
  * when pressed. 25 MHz HSE crystal and 32.768 kHz LSE crystal. USB is on
- * PA11 (D-) / PA12 (D+). No wire on PA9 (VBUS): the article turns VBUS
+ * PA11 (D-) / PA12 (D+). No wire on PA9 (VBUS): the device turns VBUS
  * sensing off.
  */
 #ifndef BOARD_H

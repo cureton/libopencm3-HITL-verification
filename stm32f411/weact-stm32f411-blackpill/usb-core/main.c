@@ -1,14 +1,15 @@
 /*
- * USB core test article: firmware for an unmodified WeAct Black Pill
- * (STM32F411) plugged into the modified board's USB-C port (OTG adapter),
- * as the device that usb-host-core-selftest tests. Loaded with `make
- * flash` through an ST-LINK on its SWD header, like usb-msc-article.
- * Also built for the WeAct F446 core board (its usb-core-article
- * directory), whose newer OTG core (3.20a) takes the F411's place.
+ * USB device core test, the DUT side: firmware for an unmodified WeAct
+ * Black Pill (STM32F411) plugged into the USB host board's USB-C port
+ * (OTG adapter, stm32f411/weact-stm32f411-blackpill-otg), which runs
+ * usb-host-core-selftest against it. Loaded with `make flash` through its
+ * own probe on its SWD header. Also built for the WeAct F446 core board
+ * (its usb-core directory), whose newer OTG core (3.20a) takes the
+ * F411's place.
  *
  * A libopencm3 USB device (otgfs driver), VID:PID 1209:0003 (pid.codes
  * test PID), that uses the parts of the USB device API the mass-storage
- * article doesn't (see core-article.h):
+ * device doesn't (see usb-core.h):
  *  - Device class EF/02/01 with an interface association descriptor
  *    before interface 0, and a 32-byte vendor descriptor after it (the
  *    interface's `extra` bytes): a 111-byte configuration descriptor, sent
@@ -34,7 +35,7 @@
  *    suspend, resume and SOF callbacks, all counted.
  *
  * The serial number string is the CRC-32 of this image as it sits in
- * flash, as in usb-msc-article. No VBUS wire: sensing is off. The LED is
+ * flash (app-test-lib/image-id.h). No VBUS wire: sensing is off. The LED is
  * on while configured.
  */
 #include <stdbool.h>
@@ -47,8 +48,8 @@
 #include <libopencm3/usb/microsoft.h>
 #include <libopencm3/usb/usbd.h>
 #include "board.h"
-#include "article.h"
-#include "core-article.h"
+#include "image-id.h"
+#include "usb-core.h"
 
 extern uint32_t vector_table;
 extern uint32_t _data, _edata, _data_loadaddr;
@@ -285,7 +286,7 @@ static const usb_bos_descriptor bos = {
 static char serial[9];
 static const char *usb_strings[] = {
 	"libopencm3-HITL-verification",
-	"USB core test article",
+	"USB core test",
 	serial,
 	"Loopback",
 	"Periodic",
@@ -471,7 +472,7 @@ static enum usbd_request_return_codes vendor_cb(usbd_device *d, struct usb_setup
 			return USBD_REQ_NOTSUPP;
 		}
 		stats.sink_len = req->wLength;
-		stats.sink_crc = article_crc32(*buf, *len);
+		stats.sink_crc = image_crc32(*buf, *len);
 		return USBD_REQ_HANDLED;
 	case CORE_REQ_STATS:
 		if (!in) {
@@ -560,7 +561,7 @@ int main(void)
 	const uint32_t len = (uint32_t)&_data_loadaddr - (uint32_t)&vector_table +
 			     ((uint32_t)&_edata - (uint32_t)&_data);
 
-	article_hex(article_crc32((const uint8_t *)&vector_table, len), serial);
+	hex32(image_crc32((const uint8_t *)&vector_table, len), serial);
 
 	vendor_descr[0] = CORE_VDESC_LEN;
 	vendor_descr[1] = CORE_VDESC_TYPE;

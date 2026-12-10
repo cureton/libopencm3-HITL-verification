@@ -1,6 +1,5 @@
 PROJECT := usb-host-core-selftest
 SRCS    := main.c
 include ../board.mk
-# The test article's shared definitions (article.h, core-article.h),
-# searched after this board's own directory.
-CFLAGS += -I../../weact-stm32f411-blackpill-article
+# usb-core's protocol (usb-core.h), searched after this board's directory.
+CFLAGS += -I../../weact-stm32f411-blackpill/usb-core

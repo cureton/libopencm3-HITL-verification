@@ -1,8 +1,9 @@
 /*
  * USB host test of libopencm3's USB device core, with no PC: this board
- * (OTG FS core as host, see board.h) tests the USB core test article
- * (usb-core-article, see core-article.h) on its USB-C port through an OTG
- * adapter, powered by its VBUS. The host side is register-level code here;
+ * (OTG FS core as host, see board.h) tests a DUT running usb-core
+ * (stm32f411/weact-stm32f411-blackpill/usb-core, see usb-core.h; also
+ * built for the WeAct F446) on its USB-C port through an OTG adapter,
+ * powered by its VBUS. The host side is register-level code here;
  * the device side is libopencm3's usbd core, standard requests, control
  * state machine, BOS and Microsoft OS 2.0 code and the DWC (otgfs) driver.
  *
@@ -16,7 +17,7 @@
  *  - SET/GET_CONFIGURATION and GET_STATUS (device, interface, endpoint);
  *  - control transfers: vendor IN of 0 to 256 bytes (with the ZLPs a
  *    short multiple of 64 needs), vendor OUT of 1 to 256 bytes (CRC-32
- *    checked by the article), a STALL for an OUT longer than the control
+ *    checked by the DUT), a STALL for an OUT longer than the control
  *    buffer and for an unknown request, each followed by a working one,
  *    and a reply longer than wLength cut to wLength;
  *  - bulk loopback at every length 1..64, then 2000 packets;
@@ -29,7 +30,7 @@
  *    sequence), isochronous IN (a packet in at least 95% of 200 frames)
  *    and OUT (200 packets, all received), and all of it again after 3
  *    changes of alternate setting, with each endpoint's TX FIFO where it
- *    was (a leak here soon runs past the FIFO RAM and wedges the article);
+ *    was (a leak here soon runs past the FIFO RAM and wedges the DUT);
  *  - SOF callback once per frame, suspend and resume callbacks;
  *  - the BOS descriptor and the Microsoft OS 2.0 descriptor set, whole and
  *    its first 10 bytes;
@@ -49,8 +50,8 @@
 #include <libopencm3/stm32/rcc.h>
 #include <libopencm3/usb/dwc/otg_fs.h>
 #include "board.h"
-#include "article.h"
-#include "core-article.h"
+#include "image-id.h"
+#include "usb-core.h"
 
 /* Field shifts libopencm3 doesn't define for the host registers. */
 #define HCCHAR_DAD(a)		(((uint32_t)(a) << 22) & OTG_HCCHAR_DAD_MASK)
@@ -112,7 +113,7 @@ struct checks {
 	uint8_t set_config;	/* SET/GET_CONFIGURATION, set-config callback */
 	uint8_t get_status;	/* device, interface, endpoint: 0 */
 	uint8_t ctrl_in;	/* vendor IN 0..256 bytes, with ZLPs */
-	uint8_t ctrl_out;	/* vendor OUT 1..256 bytes, CRC-32 on the article */
+	uint8_t ctrl_out;	/* vendor OUT 1..256 bytes, CRC-32 on the DUT */
 	uint8_t ctrl_too_long;	/* OUT longer than the control buffer: STALL, recovers */
 	uint8_t ctrl_unknown;	/* unknown vendor request: STALL, recovers */
 	uint8_t ctrl_in_wlength;	/* a reply longer than wLength is cut to it */
@@ -163,7 +164,7 @@ struct results {
 	uint8_t iso_bad[16];
 	uint32_t iso_out_sent, iso_out_got, iso_out_bad;
 	uint32_t repeat_int_got, repeat_iso_data;
-	uint32_t txf_before[3];		/* article DIEPTXF1..3 before the changes */
+	uint32_t txf_before[3];		/* DUT DIEPTXF1..3 before the changes */
 	uint32_t txf_after[3];		/* and after: the same if nothing leaks */
 	uint32_t txf_end;		/* highest TX FIFO end, in words */
 	uint32_t sof_count, sof_ms;
@@ -174,7 +175,7 @@ struct results {
 	uint32_t set_iface_result;	/* enum xfer */
 	uint32_t naks;			/* NAKs retried (all transfers) */
 	uint32_t last_hcint;		/* HCINT of the last failed transfer */
-	struct core_stats dev;		/* the article's last counters */
+	struct core_stats dev;		/* the DUT's last counters */
 	uint32_t pass;
 	uint32_t done;
 };
@@ -731,7 +732,7 @@ static void put7(uint8_t *p, uint8_t ep, uint8_t attr, uint8_t mps, uint8_t inte
 	memcpy(p, e, 7);
 }
 
-/* The article's configuration descriptor, as it should come back. */
+/* The DUT's configuration descriptor, as it should come back. */
 static void expected_config(uint8_t *e)
 {
 	static const uint8_t head[] = {
@@ -819,7 +820,7 @@ static bool descriptor_checks(void)
 	     ok;
 	ok = get_string(CORE_STR_EXTRA, 0x0409, results.extra, sizeof(results.extra)) == X_OK &&
 	     ok;
-	ok = ok && strcmp((const char *)results.product, "USB core test article") == 0 &&
+	ok = ok && strcmp((const char *)results.product, "USB core test") == 0 &&
 	     strcmp((const char *)results.str4, "Loopback") == 0 &&
 	     strcmp((const char *)results.str5, "Periodic") == 0 &&
 	     strcmp((const char *)results.extra, CORE_EXTRA_TEXT) == 0;
@@ -907,7 +908,7 @@ static bool control_tests(void)
 			buf[k] = core_pattern(k, l);
 		}
 		if (vendor_out(CORE_REQ_SINK, 0, 0, buf, l) != X_OK || !get_stats(&s) ||
-		    s.sink_len != l || s.sink_crc != article_crc32(buf, l)) {
+		    s.sink_len != l || s.sink_crc != image_crc32(buf, l)) {
 			results.ctrl_out_bad |= 1U << i;
 		}
 	}
@@ -1353,7 +1354,7 @@ static bool descriptor_tests(void)
 	return true;
 }
 
-/* Last: these can upset the article. Then a port reset brings it back. */
+/* Last: these can upset the DUT. Then a port reset brings it back. */
 static bool unconfigured_tests(void)
 {
 	struct core_stats s0, s1;
@@ -1428,7 +1429,7 @@ static bool run(void)
 		return false;
 	}
 	/*
-	 * A periodic failure can leave the article's endpoints unusable: a port
+	 * A periodic failure can leave the DUT's endpoints unusable: a port
 	 * reset (and SET_CONFIGURATION) starts them afresh for what follows.
 	 */
 	if (!periodic_tests()) {

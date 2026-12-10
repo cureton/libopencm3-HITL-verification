@@ -14,6 +14,7 @@
 #define BOARD_H
 
 #include <libopencm3/stm32/gpio.h>
+#include <libopencm3/stm32/rcc.h>
 
 #define LED_PORT GPIOC
 #define LED_PIN  GPIO13
@@ -33,6 +34,12 @@ static inline void led_off(void)
 static inline void led_toggle(void)
 {
 	gpio_toggle(LED_PORT, LED_PIN);
+}
+
+/* 96 MHz from the 25 MHz crystal: USB 48 MHz. */
+static inline void board_clock_setup(void)
+{
+	rcc_clock_setup_pll(&rcc_hse_25mhz_3v3[RCC_CLOCK_3V3_96MHZ]);
 }
 
 #endif
