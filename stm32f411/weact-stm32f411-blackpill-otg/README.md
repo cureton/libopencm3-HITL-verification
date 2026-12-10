@@ -99,10 +99,11 @@ KiB/s over 1 MiB, all 16384 blocks (8 MiB) match the pattern. `ok =
   bytes of stale buffer and a CSW with status *passed*. Writes are the
   same, so a refused write is reported as written. Left as found.
 
-**`usb-host-msc-selftest`**: ports, resets and enumerates on this core
-(seen against a WeAct HID bootloader, which isn't mass storage: `stage =
-ST_NO_MSC`), not yet run against a USB stick. On the F446 it passes (a
-SanDisk Cruzer Blade at full speed, 1111 KiB/s). The host-register
+**`usb-host-msc-selftest`: passes against the test article** (`pass =
+1`): full speed, READ CAPACITY 8 MiB, boot signature 0xAA55, partition
+type 0xDA, 998 KiB/s, re-read CRC match. Not yet run against a USB stick
+on this board; on the F446 it passes with one (a SanDisk Cruzer Blade at
+full speed, 1111 KiB/s). The host-register
 findings so far are in the
 [F446 README](../../stm32f446/st-nucleo-f446ze/README.md#findings).
 
