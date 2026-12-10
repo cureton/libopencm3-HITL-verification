@@ -26,7 +26,7 @@ tests, a cable to the PC.
 | STM32H503 | [`stm32h503/weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | RCC/USB, ADC, CRC (programmable), DAC, DMA, I2C, I3C, LPTIM, RTC, SPI, timers, USART |
 | STM32F411 | [`stm32f411/weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | RCC/USB (incl. VBUS sensing), ADC, CRC, DMA, I2C, RTC, SPI, timers, USART |
 | STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB device (incl. VBUS sensing), ADC, CAN, CRC, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
-| STM32F446 | [`stm32f446/weact-stm32f446-coreboard`](stm32f446/weact-stm32f446-coreboard/README.md) | RCC with a real HSE crystal, USB device (incl. VBUS sensing): a second F446 board, to check the Nucleo's USB finding |
+| STM32F446 | [`stm32f446/weact-stm32f446-coreboard`](stm32f446/weact-stm32f446-coreboard/README.md) | RCC with a real HSE crystal, USB device (incl. VBUS sensing): a second F446 board |
 | STM32F103 | [`stm32f103/weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | RCC/USB, ADC, CRC, DMA, I2C, RTC, SPI, timers, USART |
 
 ### USB OTG (separate rig)

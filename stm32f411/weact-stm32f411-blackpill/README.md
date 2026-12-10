@@ -107,7 +107,7 @@ detaches, leaving the test running. `rtc-selftest` takes about 40 s.
 
 USB after the OTG receive FIFO fix (libopencm3 fork, `dwc-rx-fifo-size`:
 38 back to 128 words, needed by the F446's newer core; see the
-[Nucleo-F446ZE findings](../../stm32f446/st-nucleo-f446ze/README.md#findings)):
+[Nucleo-F446ZE findings](../../stm32f446/st-nucleo-f446ze/README.md#fixed-in-the-fork)):
 re-run here with no change. `usb-vbus-selftest` passes (configured in
 about 391 ms, VBUS sensing on and off); `usb-cdc-loopback` echoes 64 KiB
 of random data intact at about 364 KiB/s each way.

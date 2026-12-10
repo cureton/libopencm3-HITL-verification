@@ -63,7 +63,7 @@ results` prints the result variables through gdb.
 16 GB at full speed, 1111–1112 KiB/s, re-read CRC match. The 3.20a core
 enumerates and moves data in host mode, so the device-mode failure in
 the regression tests
-(see [its findings](../st-nucleo-f446ze/README.md#findings)) was in
+(see [its findings](../st-nucleo-f446ze/README.md#fixed-in-the-fork)) was in
 libopencm3's device driver on this core, not the chip: its receive FIFO
 was too small for the 3.20a core, fixed in the fork.
 
