@@ -12,15 +12,33 @@ anything fails.
 ## Targets
 
 One directory per processor, with one directory per board under it, named
-after `BOARD` in that board's `board.mk`:
+after `BOARD` in that board's `board.mk`. A board directory is one **test
+rig**: one setup of board, harness and attached hardware that all its
+tests share. A board used in two rigs has two directories.
+
+### Regression (standard harness)
+
+The board, its debugger, a few jumper wires and, for the USB device
+tests, a cable to the PC.
 
 | Processor | Board | Tests |
 |---|---|---|
 | STM32H503 | [`stm32h503/weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | RCC/USB, ADC, DAC, DMA, I2C, I3C, LPTIM, RTC, SPI, timers, USART |
 | STM32F411 | [`stm32f411/weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | RCC/USB (incl. VBUS sensing), ADC, DMA, I2C, RTC, SPI, timers, USART |
-| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | USB host (mass storage, and a libopencm3 MSC device as test article), on a modified board kept for host use |
-| STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB device (incl. VBUS sensing) and host (mass storage), ADC, CAN, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
+| STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB device (incl. VBUS sensing), ADC, CAN, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
 | STM32F103 | [`stm32f103/weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | RCC/USB, ADC, DMA, I2C, RTC, SPI, timers, USART |
+
+### USB OTG (separate rig)
+
+The OTG FS core as a USB host: an OTG adapter on the board's USB port, a
+VBUS supply, and a USB device to test against (a USB stick, or the test
+article: a second board running a libopencm3 mass-storage device). No PC
+on that port.
+
+| Processor | Board | Rig | Tests |
+|---|---|---|---|
+| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | A Black Pill **modified** for host use only (VBUS from the 5V rail), kept separate | USB host: mass storage (stick or test article), libopencm3 MSC test article |
+| STM32F446 | [`stm32f446/st-nucleo-f446ze-otg`](stm32f446/st-nucleo-f446ze-otg/README.md) | The regression NUCLEO-F446ZE, CN13 switched to an OTG adapter (on-board VBUS switch) | USB host: mass storage |
 
 ## Layout
 

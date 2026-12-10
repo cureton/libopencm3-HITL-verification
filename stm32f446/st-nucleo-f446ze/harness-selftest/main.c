@@ -6,8 +6,8 @@
  * Wires (README, "Test harness"): CN7-2 to CN10-32 (PB8-PB10), CN7-3 to
  * CN7-14 (PB15-PA7), CN7-4 to CN10-34 (PB9-PB11), CN7-5 to CN7-10
  * (PB13-PA5), CN7-12 to CN10-9 (PA6-PC2); and CN13 (user USB) either
- * cabled to the PC, which puts VBUS on PA9, or fitted with an OTG adapter
- * and a USB stick for usb-host-msc-selftest, which grounds ID (PA10).
+ * cabled to the PC, which puts VBUS on PA9, or fitted with the OTG rig's
+ * adapter (../st-nucleo-f446ze-otg), which grounds ID (PA10).
  *
  * Each wire end is driven high and low while every other listed pin is
  * pulled down and then up: the wire's other end must follow all four times

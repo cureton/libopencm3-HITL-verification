@@ -10,7 +10,7 @@ Part of [libopencm3-HITL-verification](../../README.md).
 | Project | What it does |
 |---|---|
 | `blink/` | Flashes the LED (PC13, lit when low). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
-| `usb-host-msc-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on the USB-C port through an OTG adapter, read-only. The same test as on the [NUCLEO-F446ZE](../../stm32f446/st-nucleo-f446ze/README.md), here on the F411's older OTG core (Synopsys 2.81a against the F446's 3.20a): VBUS present on PA9, port reset and speed, enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION), bulk-only mass storage (INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature), 1 MiB read throughput, and a re-read that must match. |
+| `usb-host-msc-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on the USB-C port through an OTG adapter, read-only. The same test as on the [NUCLEO-F446ZE](../../stm32f446/st-nucleo-f446ze-otg/README.md), here on the F411's older OTG core (Synopsys 2.81a against the F446's 3.20a): VBUS present on PA9, port reset and speed, enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION), bulk-only mass storage (INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature), 1 MiB read throughput, and a re-read that must match. |
 | `usb-host-article-selftest/` | Host and device both libopencm3, no PC: the host tests the **test article**, a second, unmodified Black Pill on the USB-C port running `usb-msc-article`. Enumeration (it must be 1209:0002 with a mass-storage interface), then libopencm3's mass-storage class against this host: INQUIRY, TEST UNIT READY, READ CAPACITY, the MBR, 1 MiB throughput, **every byte of the 8 MiB generated disk**, and a READ(10) past the end, which must fail. |
 | `usb-msc-article/` | The test article's firmware, a fixture, not a test: a libopencm3 USB mass-storage device (1209:0002, pid.codes test PID), read-only, 16384 generated 512-byte blocks ([`article.h`](article.h), shared with the host test). Its serial number is its image's CRC-32. Linked at 0x08004000, behind the article's WeAct HID bootloader ([`app-0x08004000.ld`](usb-msc-article/app-0x08004000.ld)). Not run on this board. |
 
@@ -105,7 +105,7 @@ type 0xDA, 998 KiB/s, re-read CRC match. Not yet run against a USB stick
 on this board; on the F446 it passes with one (a SanDisk Cruzer Blade at
 full speed, 1111 KiB/s). The host-register
 findings so far are in the
-[F446 README](../../stm32f446/st-nucleo-f446ze/README.md#findings).
+[F446 OTG README](../../stm32f446/st-nucleo-f446ze-otg/README.md#findings).
 
 - **Forced host mode takes 61 ms** on this core (`host_mode_ms`): the
   reference manual says "at least 25 ms"; a fixed 50 ms wait failed. The

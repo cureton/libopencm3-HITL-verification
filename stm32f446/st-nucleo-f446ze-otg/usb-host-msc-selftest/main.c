@@ -27,9 +27,9 @@
  *     then the last 32 KiB is read again and must match (CRC-32), which
  *     catches data lost or reordered in the FIFO handling.
  *
- * Wiring: CN13 to a USB stick through an OTG adapter (micro-B plug, ID
- * grounded), plugged in after the board is powered from CN1. Not the PC
- * cable: the device-mode USB tests and this one need different cables.
+ * Wiring (README): CN13 to a USB stick through an OTG adapter (micro-B
+ * plug, ID grounded), plugged in after the board is powered from CN1. Not
+ * the PC cable: that is the regression setup (../st-nucleo-f446ze).
  *
  * Results are in `results` for the debugger; `stage` names where a
  * failure happened. The LED stays on when everything passes and flashes
