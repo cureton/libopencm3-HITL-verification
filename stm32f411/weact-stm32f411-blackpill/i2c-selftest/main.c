@@ -118,11 +118,24 @@ void i2c2_er_isr(void)
 	I2C_SR1(I2C2) = ~(sr1 & (I2C_SR1_AF | I2C_SR1_BERR | I2C_SR1_ARLO | I2C_SR1_OVR));
 }
 
+/*
+ * Pull-ups on (as inputs) and settled first, then open-drain and the AF
+ * number, then the mode: a pin switched to AF while still push-pull or
+ * still floating (gpio_mode_setup() writes the mode before the pulls) can
+ * show the I2C cell a bus transition, and it locks BUSY on it (the I2C
+ * "BUSY flag" erratum): every START after that times out.
+ */
 static void pins_od(uint32_t port, uint16_t pins, uint8_t af)
 {
-	gpio_mode_setup(port, GPIO_MODE_AF, GPIO_PUPD_PULLUP, pins);
+	gpio_mode_setup(port, GPIO_MODE_INPUT, GPIO_PUPD_PULLUP, pins);
+	const uint32_t start = dwt_read_cycle_counter();
+
+	while (dwt_read_cycle_counter() - start < rcc_ahb_frequency / 10000) {
+		continue;	/* 100 us: the wires charge through ~40 kOhm */
+	}
 	gpio_set_output_options(port, GPIO_OTYPE_OD, GPIO_OSPEED_2MHZ, pins);
 	gpio_set_af(port, af, pins);
+	gpio_mode_setup(port, GPIO_MODE_AF, GPIO_PUPD_PULLUP, pins);
 }
 
 static void i2c_setup(uint32_t i2c, enum i2c_speeds speed)

@@ -115,6 +115,12 @@ re-run here with no change. `usb-vbus-selftest` passes (configured in
 about 391 ms, VBUS sensing on and off); `usb-cdc-loopback` echoes 64 KiB
 of random data intact at about 364 KiB/s each way.
 
+Rerun on 2026-12-10, after `usb-core-fixes` and the build changes: the
+harness passes; `crc`, `dma`, `spi`, `usart` (USART6 skipped on USB),
+`usb-vbus` pass, `usb-cdc-loopback` echoes 64 KiB intact (408 KiB/s);
+`rtc` and `timer` fail only on the findings below. `i2c` and `adc` failed
+until two test bugs, below, were fixed; both now pass.
+
 ## Findings in the libopencm3 STM32F4 support
 
 Found by these tests, left unfixed in the library (the tests work around
@@ -134,3 +140,16 @@ them where an application would have to):
 - `i2c_transfer7()` waits forever on a NACK (no timeouts).
 - No calls for USART half-duplex (CR3 HDSEL), RTC clock selection, backup
   domain reset, or RTC alarm setup on the F4; the tests write the registers.
+
+Chip behaviour the tests allow for (found in the 2026-12-10 rerun; both
+latent before, and seen on the F446 first):
+
+- The I2C cell locks BUSY on a bus transition it sees while its pins are
+  being switched to AF (the I2C "BUSY flag" erratum): every START then
+  times out. `gpio_mode_setup()` writes the mode before the pulls, so a
+  pin can be AF while still floating. `i2c-selftest` turns the pull-ups
+  on with the pins as inputs, lets the wires settle (100 µs), then sets
+  open-drain, the AF number and the mode.
+- After an externally triggered ADC sequence stops, the last conversion
+  can still finish and leave EOC set; the next software-started
+  conversion then returns it. `adc-selftest` reads DR once first.

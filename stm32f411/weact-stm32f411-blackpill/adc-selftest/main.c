@@ -311,6 +311,12 @@ static void test_trigger(void)
 	}
 	timer_disable_counter(TIM3);
 	adc_disable_external_trigger_regular(ADC1);
+	/*
+	 * A conversion TIM3 started just before may still finish and set EOC:
+	 * let it, and read it away, or the next convert() returns it at once.
+	 */
+	delay_us(10);
+	(void)adc_read_regular(ADC1);
 	adc_set_sample_time_on_all_channels(ADC1, ADC_SMPR_SMP_480CYC);
 	results.trig_count = n;
 	if (n >= 49 && n <= 51) {

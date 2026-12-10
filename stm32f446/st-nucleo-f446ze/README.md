@@ -163,7 +163,9 @@ core cycles a word at 168 MHz, software 232), and so do `usb-vbus`
 (configured in about 391 ms, VBUS sensing on and off),
 `usb-cdc-loopback` (64 KiB echoed intact, about 368 KiB/s each way) and
 `rcc` (over-drive on at 180 MHz only), with the fixes below. `dac`, `rtc`
-and `timer` fail only on the findings below.
+and `timer` fail only on the findings below. Rerun on 2026-12-10, after
+`usb-core-fixes` and the build changes: the same, with every harness
+wire found and `usb-cdc-loopback` at 434 KiB/s each way.
 
 ## Findings
 
