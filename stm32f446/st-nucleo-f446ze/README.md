@@ -161,9 +161,11 @@ Expected on this board, with or without the jumpers: `adc`, `can`,
 `crc`, `dma`, `i2c`, `spi` and `usart` pass (`crc`: the unit takes 10.1
 core cycles a word at 168 MHz, software 232). `dac`, `rcc`, `rtc` and `timer` fail only on the findings below.
 `usb-vbus` and `usb-cdc-loopback` failed before the receive FIFO fix
-below; with it they pass on the
-[WeAct F446 board](../weact-stm32f446-coreboard/README.md) (not yet re-run
-here).
+below; with it they pass here and on the
+[WeAct F446 board](../weact-stm32f446-coreboard/README.md):
+`usb-vbus-selftest` configures in about 391 ms with VBUS sensing on and
+off, and `usb-cdc-loopback` echoes 64 KiB of random data intact at about
+368 KiB/s each way.
 
 ## Findings
 
