@@ -23,7 +23,7 @@ NUCLEO-F446ZE (Nucleo-144, MB1137) with an STM32F446ZET6
 | `timer-selftest/` | Tests all 14 timers (TIM1-14) with no wiring: count rate against the cycle counter under five APB prescaler/TIMPRE settings, prescaler, the 32-bit counters of TIM2 and TIM5, 1 kHz update interrupts on every timer (including the shared vectors), and 8 kHz 30% PWM on TIM1-5, 8, 9 and 12 measured by capturing both edges of the same pin. |
 | `usart-selftest/` | Tests all six U(S)ARTs with no wiring (single-wire half-duplex, so each byte echoes back): every byte value, baud rate timed with the cycle counter, 8x/16x oversampling up to 10.5 Mbaud, parity and 2 stop bits. |
 | `usb-vbus-selftest/` | Checks VBUS on PA9 (wired to CN13 here) before any USB, then USB enumeration with the OTG core's VBUS sensing on (VBDEN on this newer core) and with it overridden off. |
-| `usb-cdc-loopback/` | USB CDC-ACM serial port (VID:PID 1209:0001) that echoes everything back, on CN13. Doesn't enumerate on this chip: see the findings. |
+| `usb-cdc-loopback/` | USB CDC-ACM serial port (VID:PID 1209:0001) that echoes everything back, on CN13. Needs the receive FIFO fix (see the findings). |
 
 Each self-test lights LD1 if it passes and flashes it fast if not; the
 details are in its `results` variables (see [Results](#results)). All run
@@ -159,15 +159,25 @@ detaches, leaving the test running. `rtc-selftest` takes about 40 s.
 
 Expected on this board, with or without the jumpers: `adc`, `can`,
 `crc`, `dma`, `i2c`, `spi` and `usart` pass (`crc`: the unit takes 10.1
-core cycles a word at 168 MHz, software 232). `dac`, `rcc`, `rtc`, `timer`, `usb-vbus` and
-`usb-cdc-loopback` fail only on the findings below.
+core cycles a word at 168 MHz, software 232). `dac`, `rcc`, `rtc` and `timer` fail only on the findings below.
+`usb-vbus` and `usb-cdc-loopback` failed before the receive FIFO fix
+below; with it they pass on the
+[WeAct F446 board](../weact-stm32f446-coreboard/README.md) (not yet re-run
+here).
 
 ## Findings
 
 In the libopencm3 STM32F4 support, left unfixed in the library (the tests
 work around them where an application would have to):
 
-- **USB doesn't enumerate on the F446.** Its OTG FS core is newer
+- **USB didn't enumerate on the F446. Fixed in the fork** (branch
+  `dwc-rx-fifo-size`, merged into `stm32h5-dev`): the OTG FS driver's
+  receive FIFO was cut from 128 to 38 words in
+  libopencm3 (`3be9f41d`, `607931e8`, March 2026), one word under the
+  reference manual's minimum, (5 + 8) + (64 / 4 + 1) + (2 × 4) + 1 = 39.
+  The 2.81a core copes; the 3.20a core NAKs the status stage for good
+  (38 fails, 39 works, measured). The fix puts back 128 words (and 512 for the
+  OTG HS driver, `usb_f207.c`, cut the same way). Before the fix: its OTG FS core is newer
   (Synopsys 3.20a, CID 0x2000) than the F411's (2.81a). With libopencm3's
   OTG FS driver the device answers the first GET_DESCRIPTOR and
   SET_ADDRESS, then the host sends GET_DESCRIPTOR (18 bytes) to the new
@@ -180,7 +190,7 @@ work around them where an application would have to):
   so it isn't this board. In host mode the same core
   enumerates and moves data at full speed
   ([`st-nucleo-f446ze-otg`](../st-nucleo-f446ze-otg/README.md)), so the
-  failure is in libopencm3's device driver on this core, not the chip.
+  failure was in libopencm3's device driver on this core, not the chip.
 - `rcc_hse_8mhz_3v3[]`/`rcc_hsi_configs[]` `RCC_CLOCK_3V3_180MHZ`: PLLQ = 8
   gives a 45 MHz USB clock, and nothing turns on over-drive (PWR_CR
   ODEN/ODSWEN), which the F446 needs above 168 MHz; the F4 `pwr.h` doesn't
