@@ -3,6 +3,8 @@
  * (STM32F411) plugged into the modified board's USB-C port (OTG adapter),
  * as the device that usb-host-core-selftest tests. Loaded with `make
  * flash` through an ST-LINK on its SWD header, like usb-msc-article.
+ * Also built for the WeAct F446 core board (its usb-core-article
+ * directory), whose newer OTG core (3.20a) takes the F411's place.
  *
  * A libopencm3 USB device (otgfs driver), VID:PID 1209:0003 (pid.codes
  * test PID), that uses the parts of the USB device API the mass-storage
@@ -544,9 +546,10 @@ static void set_altsetting_cb(usbd_device *d, uint16_t wIndex, uint16_t wValue)
 
 int main(void)
 {
-	rcc_clock_setup_pll(&rcc_hse_25mhz_3v3[RCC_CLOCK_3V3_96MHZ]);
+	board_clock_setup();
 
-	rcc_periph_clock_enable(RCC_GPIOA);
+	rcc_periph_clock_enable(RCC_GPIOA);	/* USB */
+	rcc_periph_clock_enable(RCC_GPIOB);	/* the LED: PC13 or PB2 */
 	rcc_periph_clock_enable(RCC_GPIOC);
 	led_off();
 	gpio_mode_setup(LED_PORT, GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, LED_PIN);
@@ -572,8 +575,18 @@ int main(void)
 			sizeof(usb_strings) / sizeof(usb_strings[0]), usbd_control_buffer,
 			sizeof(usbd_control_buffer));
 
-	/* No PA9 VBUS wire on this board: VBUS sensing off. */
-	OTG_FS_GCCFG = (OTG_FS_GCCFG & ~OTG_GCCFG_VBUSBSEN) | OTG_GCCFG_NOVBUSSENS;
+	/*
+	 * No PA9 VBUS wire on these boards: VBUS sensing off. On the newer
+	 * core (F446, 3.20a) that is VBDEN clear and the B-session valid
+	 * override (GOTGCTL BVALOEN/BVALOVAL, RM0390); on the older (F411,
+	 * 2.81a) NOVBUSSENS.
+	 */
+	if (OTG_FS_CID >= OTG_CID_HAS_VBDEN) {
+		OTG_FS_GCCFG &= ~OTG_GCCFG_VBDEN;
+		OTG_FS_GOTGCTL |= (1U << 6) | (1U << 7);	/* BVALOEN, BVALOVAL */
+	} else {
+		OTG_FS_GCCFG = (OTG_FS_GCCFG & ~OTG_GCCFG_VBUSBSEN) | OTG_GCCFG_NOVBUSSENS;
+	}
 
 	usbd_register_extra_string(dev, CORE_STR_EXTRA, CORE_EXTRA_TEXT);
 	usbd_register_bos_descriptor(dev, &bos);

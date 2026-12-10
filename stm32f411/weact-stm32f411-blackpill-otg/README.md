@@ -80,7 +80,9 @@ libopencm3 for `DEVICE=stm32f411ceu6`.
 
 **`usb-host-core-selftest`: passes** (31 of 31 checks, `pass = 1`;
 article serial B9F8519F, 2026-12-10), 34 runs in a row, with the fixes
-below. Against `stm32h5-dev` without them, 25 of 31 pass:
+below. Against `stm32h5-dev` without them, 25 of 31 pass. The same
+article built for the [WeAct F446](../../stm32f446/weact-stm32f446-coreboard/README.md)
+(OTG core 3.20a, against the F411's 2.81a) passes too, 6 runs in a row.
 
 | Check | Without the fixes | Cause in libopencm3 |
 |---|---|---|
