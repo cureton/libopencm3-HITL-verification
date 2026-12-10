@@ -12,6 +12,7 @@ NUCLEO-F446ZE (Nucleo-144, MB1137) with an STM32F446ZET6
 | `blink/` | Flashes LD1 (green, PB0). Each press of B1 USER (PC13) steps the rate slow → medium → fast; holding B1 keeps LD1 on. |
 | `adc-selftest/` | Tests ADC1 with no wiring: ADC clock prescalers from the conversion rate, VDDA from VREFINT, temperature against TS_CAL1/TS_CAL2, VBAT/4, resolution, left alignment, a scan sequence, injected conversions with an offset, the analog watchdog, and TIM3 TRGO-triggered conversions. With the SPI self-test wires it also reads PA5/PA6/PA7 driven from PB13/PC2/PB15. |
 | `can-selftest/` | Tests CAN1 and CAN2 in silent loopback (no transceiver): `can_init()` at 1 M/500 k/125 kbit/s with the bit rate measured from frame times, ID/mask and ID-list filters to both FIFOs, standard/extended IDs, RTR, DLC 0–8, filter match index, dropped IDs, the FIFO 0 interrupt, FIFO overrun, all mailboxes busy, and CAN2's own filter bank. |
+| `crc-selftest/` | Tests the CRC unit with no wiring against a software model and constants worked out off-target: the reset value, single-word vectors (including "12345678" as CRC-32/MPEG-2), word-by-word chaining, `crc_calculate_block()`, 64 random buffers, a reset part-way through, the free data register (IDR, 8 bits) across a reset, and the speed against software. |
 | `dac-selftest/` | Tests both DAC channels with no wiring, read back by ADC1 on the same pins (PA4/PA5): levels buffered and unbuffered, the 12-bit right/left and 8-bit data formats and the dual register, software trigger, triangle and noise generation, TIM6-triggered DMA from a ramp table in circular mode, DMA underrun and its interrupt; plus two library checks (below). |
 | `dma-selftest/` | Tests DMA1/DMA2 with no wiring: memory-to-memory copies on all 8 DMA2 streams with TC/HT flags, 8- to 32-bit packing through the FIFO, FIFO bursts, TC interrupts on every vector, TIM3_UP (DMA1 stream 2 channel 5) pacing writes to TIM3, stopping a running stream, and ADC1 into a double buffer. |
 | `harness-selftest/` | Checks the test harness before the self-tests: the five jumper wires and CN13's VBUS on PA9. Drives each wire end high and low against both pulls; the other end must follow, and no other harness pin or pin to leave free may (a short or a misplaced wire). `report` says it in words, e.g. `PA5-PB13 ok; ... PASS`, or `OPEN`/`WEAK`/`SHORT` with the pins. Runs on the reset clock. |
@@ -157,7 +158,8 @@ attaches gdb through OpenOCD, prints the test's result variables and
 detaches, leaving the test running. `rtc-selftest` takes about 40 s.
 
 Expected on this board, with or without the jumpers: `adc`, `can`,
-`dma`, `i2c`, `spi` and `usart` pass. `dac`, `rcc`, `rtc`, `timer`, `usb-vbus` and
+`crc`, `dma`, `i2c`, `spi` and `usart` pass (`crc`: the unit takes 10.1
+core cycles a word at 168 MHz, software 232). `dac`, `rcc`, `rtc`, `timer`, `usb-vbus` and
 `usb-cdc-loopback` fail only on the findings below.
 
 ## Findings

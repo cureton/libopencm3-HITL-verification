@@ -98,6 +98,17 @@ KiB/s over 1 MiB, all 16384 blocks (8 MiB) match the pattern. `ok =
   article's `read_block()` refuses LBA 16384, and the host still gets 512
   bytes of stale buffer and a CSW with status *passed*. Writes are the
   same, so a refused write is reported as written. Left as found.
+- **A read-only device can't say so**: `scsi_mode_sense_6()` in
+  `lib/usb/usb_msc.c` answers MODE SENSE(6) with a fixed header whose
+  device-specific parameter is 0, so the write-protect bit (0x80) is
+  never set, and `usb_msc_init()` has no way to ask for it. Seen with
+  the article on a PC: it mounts as a writable disk, formatting it
+  "succeeds" (each refused write reported as done, above), and the PC
+  then reads back the generated MBR and pattern, so no filesystem ever
+  appears. Left as found, to fix later: a write-protect option for
+  `usb_msc_init()` reported in MODE SENSE, and `read_block()`/
+  `write_block()` errors (and out-of-range LBAs) failing the command
+  with sense data.
 
 **`usb-host-msc-selftest`: passes against the test article** (`pass =
 1`): full speed, READ CAPACITY 8 MiB, boot signature 0xAA55, partition
