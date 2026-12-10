@@ -5,5 +5,6 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 bin=${1:?usage: flash.sh file.bin}
 
-exec openocd -c "set SWD_KHZ ${SWD_KHZ:-1000}" -f "$here/stm32f103.cfg" \
+exec openocd -c "set SWD_KHZ ${SWD_KHZ:-1000}" -c "set STLINK_PID ${STLINK_PID:-}" \
+	-f "$here/stm32f103.cfg" -c init -c check_chip \
 	-c "program $bin 0x08000000 verify reset exit"

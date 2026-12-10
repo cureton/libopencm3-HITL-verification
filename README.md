@@ -33,12 +33,13 @@ tests, a cable to the PC.
 
 The OTG FS core as a USB host: an OTG adapter on the board's USB port, a
 VBUS supply, and a USB device to test against (a USB stick, or the test
-article: a second board running a libopencm3 mass-storage device). No PC
-on that port.
+article: a second board running libopencm3 USB device firmware, with its
+own debug probe). No PC on that port.
 
 | Processor | Board | Rig | Tests |
 |---|---|---|---|
-| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | A Black Pill **modified** for host use only (VBUS from the 5V rail), kept separate | USB host: mass storage (stick or test article); libopencm3's MSC device class against it, incl. error handling and write protection |
+| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | A Black Pill **modified** for host use only (VBUS from the 5V rail), kept separate | USB host: mass storage (stick or test article); libopencm3's MSC device class against it, incl. error handling and write protection; libopencm3's USB device core (control transfers, halt/NAK, alternate settings, interrupt and isochronous, BOS/Microsoft OS 2.0, callbacks) |
+| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-article`](stm32f411/weact-stm32f411-blackpill-article/README.md) | The **test article**: an unmodified Black Pill on the F411 rig's USB-C port, debugged through the NUCLEO-F446ZE's on-board ST-LINK | None of its own: device firmware (MSC, USB core) for the rig's host tests |
 | STM32F446 | [`stm32f446/st-nucleo-f446ze-otg`](stm32f446/st-nucleo-f446ze-otg/README.md) | The regression NUCLEO-F446ZE, CN13 switched to an OTG adapter (on-board VBUS switch) | USB host: mass storage |
 
 ## libopencm3 fixes
@@ -61,6 +62,7 @@ branch off upstream `master` (`3f5ef9cc`), merged into `stm32h5-dev`.
 ```
 libopencm3/                 submodule: cureton/libopencm3, stm32h5-dev branch
 mk/rules.mk                 shared build rules
+mk/rig.mk                   this bench's probes (git-ignored; see rig.mk.example)
 <processor>/
     tools/                  flashing and debugger setup for the processor
     <board>/
@@ -83,6 +85,13 @@ make -C stm32h503/weact-stm32h503-coreboard/adc-selftest results   # once it has
 `make results` attaches gdb to the running test through OpenOCD, prints
 its result variables (`results` unless the test's Makefile sets
 `RESULTS`) and detaches, leaving it running.
+
+With more than one ST-LINK plugged in, `mk/rig.mk` (copied from
+[`mk/rig.mk.example`](mk/rig.mk.example)) names each board directory's
+ST-LINK by USB product ID (`<board>_STLINK_PID`, or `STLINK_PID=` on the
+command line); `make flash` and `make results` refuse to run without
+one. Both also read the chip's device ID first and stop if it is the
+wrong chip.
 
 Needs `arm-none-eabi-gcc`, Python 3, OpenOCD and `gdb-multiarch` (set
 `GDB=` for another gdb). See each board's README for the debugger wiring

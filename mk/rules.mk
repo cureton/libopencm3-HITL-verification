@@ -54,8 +54,21 @@ $(BUILD)/%.bin: $(BUILD)/%.elf
 $(BUILD):
 	mkdir -p $@
 
-flash: $(BUILD)/$(PROJECT).bin
-	$(FLASH_CMD) $<
+# Which ST-LINK reaches this board when more than one is plugged in: the
+# bench's mk/rig.mk (git-ignored; see rig.mk.example) sets
+# <board>_STLINK_PID, or STLINK_PID=0x... on the command line. With two or
+# more ST-LINKs and none chosen, flash and results refuse to run rather
+# than reach whichever board OpenOCD finds first.
+-include $(ROOT)/mk/rig.mk
+STLINK_PID ?= $($(BOARD)_STLINK_PID)
+
+probe-check:
+	@if [ -z "$(STLINK_PID)" ] && [ "$$(lsusb -d 0483: 2>/dev/null | grep -ci st-link)" -gt 1 ]; then \
+		echo "More than one ST-LINK is plugged in: set $(BOARD)_STLINK_PID in mk/rig.mk" \
+		     "(or STLINK_PID=0x... on the command line)." >&2; exit 1; fi
+
+flash: $(BUILD)/$(PROJECT).bin probe-check
+	STLINK_PID=$(STLINK_PID) $(FLASH_CMD) $<
 
 # Print the test's results from the running target: gdb attaches through
 # OpenOCD (halting the core briefly), prints them and detaches. The commands
@@ -63,14 +76,18 @@ flash: $(BUILD)/$(PROJECT).bin
 RESULTS ?= results
 GDB     ?= gdb-multiarch
 
-results: $(ELF)
-	@printf '%s\n' "target extended-remote | openocd -c 'gdb_port pipe; log_output /dev/null' $(OPENOCD_ARGS) -c '[target current] configure -event gdb-detach resume'" \
+OPENOCD_PROBE := -c 'set STLINK_PID $(STLINK_PID)' $(OPENOCD_ARGS)
+
+results: $(ELF) probe-check
+	@openocd $(OPENOCD_PROBE) -c init -c check_chip -c shutdown > $(BUILD)/check.log 2>&1 || \
+		{ grep -i 'error\|wrong chip' $(BUILD)/check.log >&2; exit 1; }
+	@printf '%s\n' "target extended-remote | openocd -c 'gdb_port pipe; log_output /dev/null' $(OPENOCD_PROBE) -c '[target current] configure -event gdb-detach resume'" \
 		"set print pretty on" $(foreach r,$(RESULTS),"print $(r)") detach > $(BUILD)/results.gdb
 	@$(GDB) -q -batch -nx -x $(BUILD)/results.gdb $(ELF)
 
 clean:
 	rm -rf $(BUILD) $(LDSCRIPT)
 
-.PHONY: all flash results clean
+.PHONY: all flash results clean probe-check
 include $(OPENCM3_DIR)/mk/genlink-rules.mk
 -include $(OBJS:.o=.d)

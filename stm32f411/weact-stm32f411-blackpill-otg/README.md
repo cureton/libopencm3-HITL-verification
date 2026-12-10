@@ -11,8 +11,8 @@ Part of [libopencm3-HITL-verification](../../README.md).
 |---|---|
 | `blink/` | Flashes the LED (PC13, lit when low). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
 | `usb-host-msc-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on the USB-C port through an OTG adapter, read-only. The same test as on the [NUCLEO-F446ZE](../../stm32f446/st-nucleo-f446ze-otg/README.md), here on the F411's older OTG core (Synopsys 2.81a against the F446's 3.20a): VBUS present on PA9, port reset and speed, enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION), bulk-only mass storage (INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature), 1 MiB read throughput, and a re-read that must match. |
-| `usb-host-article-selftest/` | Host and device both libopencm3, no PC: the host tests the **test article**, a second, unmodified Black Pill on the USB-C port running `usb-msc-article`. Enumeration (it must be 1209:0002 with a mass-storage interface), then libopencm3's mass-storage class against this host: INQUIRY, TEST UNIT READY, READ CAPACITY, the MBR, 1 MiB throughput, **every byte of the 8 MiB generated disk**. Then the class's error handling: a READ(10) past the end must fail with ILLEGAL REQUEST / LBA OUT OF RANGE, MODE SENSE(6) must report write protection, a WRITE(10) must fail with DATA PROTECT and leave block 0 as it was, and after a WRITE abandoned at its CBW plus a USB reset, the device must take the next command. |
-| `usb-msc-article/` | The test article's firmware, a fixture, not a test: a libopencm3 USB mass-storage device (1209:0002, pid.codes test PID), read-only, write protected, 16384 generated 512-byte blocks ([`article.h`](article.h), shared with the host test). Its serial number is its image's CRC-32. Flashed to the article through the ST-LINK, not run on this board. |
+| `usb-host-article-selftest/` | Host and device both libopencm3, no PC: the host tests the **test article** ([`weact-stm32f411-blackpill-article`](../weact-stm32f411-blackpill-article/README.md)), a second, unmodified Black Pill on the USB-C port running `usb-msc-article`. Enumeration (it must be 1209:0002 with a mass-storage interface), then libopencm3's mass-storage class against this host: INQUIRY, TEST UNIT READY, READ CAPACITY, the MBR, 1 MiB throughput, **every byte of the 8 MiB generated disk**. Then the class's error handling: a READ(10) past the end must fail with ILLEGAL REQUEST / LBA OUT OF RANGE, MODE SENSE(6) must report write protection, a WRITE(10) must fail with DATA PROTECT and leave block 0 as it was, and after a WRITE abandoned at its CBW plus a USB reset, the device must take the next command. |
+| `usb-host-core-selftest/` | The same, against the article running `usb-core-article`: libopencm3's USB device core beyond the MSC class, in 31 named checks (`results.ok`). Enumeration and the configuration descriptor byte for byte (interface association, class-specific bytes, alternate settings); strings, the extra string, and STALLs for a bad index or LANGID; SET/GET_CONFIGURATION, GET_STATUS; vendor control transfers IN 0–256 bytes (with ZLPs) and OUT 1–256 bytes; STALLs for an over-long OUT and an unknown request; bulk loopback; endpoint halt and toggle reset, application STALL and NAK; alternate settings; interrupt IN, isochronous IN and OUT; TX FIFOs across alternate-setting changes; SOF, suspend and resume callbacks; BOS and Microsoft OS 2.0 descriptors; then unconfigured requests and a port reset. |
 
 The self-tests light the LED if they pass and flash it fast if not;
 the details are in `results`, and `stage` names where it stopped. It runs
@@ -49,9 +49,11 @@ the board so it isn't mixed up with an unmodified one.
 - **PA9 to 5V.**
 - **USB-C**: an OTG adapter (USB-C plug to USB-A socket) with
   - a USB stick, for `usb-host-msc-selftest` (nothing is written to it), or
-  - the **test article**, for `usb-host-article-selftest`: an unmodified
-    WeAct Black Pill F411 running `usb-msc-article`, on a USB-A to USB-C
-    cable. It is powered by VBUS and needs nothing else.
+  - the **test article** ([`weact-stm32f411-blackpill-article`](../weact-stm32f411-blackpill-article/README.md)),
+    for `usb-host-article-selftest` (running `usb-msc-article`) or
+    `usb-host-core-selftest` (running `usb-core-article`): an unmodified
+    WeAct Black Pill F411 on a USB-A to USB-C cable, powered by VBUS,
+    with its own SWD probe.
 
 No jumper wires, so no `harness-selftest`: the host tests stop at
 `stage = ST_NO_VBUS` if the 5 V wire or the PA9 wire is missing.
@@ -61,15 +63,13 @@ No jumper wires, so no `harness-selftest`: the host tests stop at
 ```sh
 make -C usb-host-msc-selftest flash results
 make -C usb-host-article-selftest flash results
+make -C usb-host-core-selftest flash results
 ```
 
-### Loading the test article
-
-Done once, outside the tests, like any other image: wire the ST-LINK to
-the article's SWD header (SWDIO, SWCLK, GND; power it from its USB-C or
-the ST-LINK's 3.3 V) and run `make -C usb-msc-article flash`. It is
-linked at 0x08000000, so this erases WeAct's HID bootloader, which the
-article doesn't keep.
+The article needs the matching image first (`make -C
+../weact-stm32f411-blackpill-article/usb-core-article flash`, through
+its own probe; see its README). With the article's probe also plugged in,
+this board's ST-LINK must be named in `mk/rig.mk` (0x3748 here).
 
 As for the unmodified board: OpenOCD 0.12 through the ST-LINK (HLA, stock
 `stm32f4x` target, `../tools/stm32f411.cfg`), `make results` prints the
@@ -77,6 +77,32 @@ result variables through gdb. The linker script is generated by
 libopencm3 for `DEVICE=stm32f411ceu6`.
 
 ## Status
+
+**`usb-host-core-selftest`: 25 of 31 checks pass; the 6 failures are
+libopencm3's** (article serial 614717C8, 2026-12-10):
+
+| Check | Result | Cause in libopencm3 |
+|---|---|---|
+| `ctrl_too_long` | A control OUT longer than the 256-byte control buffer is NAKed until the host gives up (1 s), not stalled. | `usb_control.c` stalls it with `usbd_ep_stall_set(0, 1)`, and the DWC driver sets STALL on EP0's IN side only. |
+| `ctrl_in_clamp` | A vendor IN callback is offered `*len` = 1024 with a 256-byte buffer. | `usb_control.c` clamps `wLength` to the control buffer for OUT requests, not IN. |
+| `iso_in` | Data in 100 of 200 frames, a ZLP in the others. | The DWC driver never sets the even/odd frame for isochronous endpoints. |
+| `iso_out` | 100 of 200 packets received. | The same. |
+| `alt_repeat` | Each SET_INTERFACE to the setting with endpoints moves those endpoints' TX FIFOs on by their size (here 18 words: 3 changes, 54); the interrupt endpoint stops working. Ten changes run past the 320-word FIFO RAM and wedge the article until it is reset through its probe. | The DWC driver allocates TX FIFO RAM in every `usbd_ep_setup()` and frees it only on reset or SET_CONFIGURATION. |
+| `conf_index` | GET_DESCRIPTOR for configuration index 1 (there is one) answers with 0 bytes instead of a STALL. | `usb_standard.c` doesn't range-check the index and reads past the configuration array. |
+
+Passing: enumeration, the 111-byte configuration descriptor byte for
+byte (also read 9 and 64 bytes at a time), strings (and their STALLs),
+SET/GET_CONFIGURATION, GET_STATUS, vendor IN 0–256 bytes with ZLPs,
+vendor OUT 1–256 bytes (CRC-32 checked on the article), unknown-request
+STALL, bulk loopback (every length 1–64, then 2000 packets, 437 KiB/s
+each way), ENDPOINT_HALT on both bulk endpoints with the toggle back at
+DATA0, application STALL, NAK (54000 NAKs in 1 s, then accepted),
+alternate settings, interrupt IN (100 packets in 99 ms), isochronous
+content, SOF (500 callbacks in 500 ms), suspend and resume, BOS and the
+Microsoft OS 2.0 descriptor set (whole and its first 10 bytes),
+SET_CONFIGURATION 0, and a port reset with re-enumeration.
+`unconf_iface` passes, but by luck: GET/SET_INTERFACE when not
+configured read `config[-1]`, and what is there happens to give a STALL.
 
 **`usb-host-article-selftest`: passes** (`ok = 0x3fff`, `pass = 1`),
 with the `usb_msc` fixes below. The F411's 2.81a OTG core as host,

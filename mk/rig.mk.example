@@ -1,0 +1,16 @@
+# This bench's probes: copy to mk/rig.mk (git-ignored) and edit. Each line
+# names the ST-LINK (USB product ID) wired to a board directory, so with
+# several ST-LINKs plugged in each make reaches the right board:
+#   0x3748  ST-LINK/V2 and its clones
+#   0x374b  ST-LINK/V2-1, as on Nucleo boards (also usable for an external
+#           board through its SWD header, CN4 jumpers off)
+# STLINK_PID=0x... on the make command line overrides it.
+
+weact-stm32f103-bluepill-plus_STLINK_PID   := 0x3748
+weact-stm32f411-blackpill_STLINK_PID       := 0x3748
+weact-stm32f411-blackpill-otg_STLINK_PID   := 0x3748
+weact-stm32f411-blackpill-article_STLINK_PID := 0x374b
+weact-stm32f446-coreboard_STLINK_PID       := 0x3748
+weact-stm32h503-coreboard_STLINK_PID       := 0x3748
+st-nucleo-f446ze_STLINK_PID                := 0x374b
+st-nucleo-f446ze-otg_STLINK_PID            := 0x374b
