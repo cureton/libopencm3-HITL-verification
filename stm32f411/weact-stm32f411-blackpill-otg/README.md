@@ -198,7 +198,8 @@ a block) and FORMAT UNIT.
 against the reference device** (`pass = 1`): full speed, READ CAPACITY 8 MiB, boot signature 0xAA55, partition
 type 0xDA, 998 KiB/s, re-read CRC match. **It also passes against a USB
 stick**: a SanDisk Cruzer Blade 16 GB (0781:5567) at full speed, 15264
-MiB, partition type 0x0C, 1050 KiB/s, re-read CRC match. The same stick
+MiB, partition type 0x0C, 1050 KiB/s, re-read CRC match; the same again,
+twice, with the shared host driver (2026-12-10). The same stick
 gives 1111 KiB/s on the F446, likely its 168 MHz against the F411's
 96 MHz, as the test moves the data by polling (not measured). The host-register
 findings so far are in the
