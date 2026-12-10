@@ -96,7 +96,7 @@ more; and after the move to `weact-stm32f411-blackpill/usb-core` (serial
 4B5D893C), 3 more, and 3 more with the host code moved into
 `oot-drivers/dwc-host`. Against `stm32h5-dev` without them, 25 of 31 pass. The same
 DUT code built for the [WeAct F446](../../stm32f446/weact-stm32f446-coreboard/README.md)
-(OTG core 3.20a, against the F411's 2.81a) passes too, 6 runs in a row.
+(OTG core 3.20a, against the F411's 2.81a) passes too, 7 runs in a row.
 
 | Check | Without the fixes | Cause in libopencm3 |
 |---|---|---|
@@ -200,7 +200,7 @@ type 0xDA, 998 KiB/s, re-read CRC match. **It also passes against a USB
 stick**: a SanDisk Cruzer Blade 16 GB (0781:5567) at full speed, 15264
 MiB, partition type 0x0C, 1050 KiB/s, re-read CRC match; the same again,
 twice, with the shared host driver (2026-12-10). The same stick
-gives 1111 KiB/s on the F446, likely its 168 MHz against the F411's
+gave 1111 KiB/s on the F446 (1070 with the shared host driver), likely its 168 MHz against the F411's
 96 MHz, as the test moves the data by polling (not measured). The host-register
 findings so far are in the
 [F446 OTG README](../../stm32f446/st-nucleo-f446ze-otg/README.md#findings).

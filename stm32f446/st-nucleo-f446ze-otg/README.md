@@ -60,7 +60,11 @@ results` prints the result variables through gdb.
 ## Status
 
 `usb-host-msc-commercial-hardware` passes (`ok = 0x7ff`): a SanDisk Cruzer Blade
-16 GB at full speed, 1111–1112 KiB/s, re-read CRC match. The 3.20a core
+16 GB at full speed, 1111–1112 KiB/s, re-read CRC match; with the shared
+host driver (`oot-drivers/dwc-host`), 3 runs, 1067–1070 KiB/s
+(2026-12-10). The test leaves VBUS on when it ends: before running it
+again, reset with VBUS off long enough to drain (a couple of seconds),
+or its first check finds VBUS still there and stops. The 3.20a core
 enumerates and moves data in host mode, so the device-mode failure in
 the regression tests
 (see [its findings](../st-nucleo-f446ze/README.md#fixed-in-the-fork)) was in
