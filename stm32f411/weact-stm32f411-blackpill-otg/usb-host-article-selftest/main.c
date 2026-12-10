@@ -13,8 +13,15 @@
  *  2. libopencm3's MSC class on the device side, this host on the other:
  *     INQUIRY, TEST UNIT READY, READ CAPACITY (16384 x 512), block 0 (the
  *     MBR, compared whole), 1 MiB read throughput, every byte of the 8 MiB
- *     disk checked against the generated pattern (article.h), and a
- *     READ(10) past the end, which must fail.
+ *     disk checked against the generated pattern (article.h).
+ *  3. Errors, from libopencm3's MSC class: a READ(10) past the end must
+ *     fail with ILLEGAL REQUEST / LBA OUT OF RANGE; MODE SENSE(6) must
+ *     report the disk write protected; a WRITE(10) must fail with DATA
+ *     PROTECT / WRITE PROTECTED; and then block 0 must still read back as
+ *     the MBR (the bulk pipes stayed in step, nothing was written).
+ *  4. Reset recovery: a WRITE(10) abandoned after its CBW, then a USB
+ *     reset and a new enumeration; the device must take the next command
+ *     (INQUIRY) instead of waiting for the abandoned data.
  *
  * Results are in `results`; `stage` names where a failure happened. The
  * LED stays on when everything passes and flashes quickly when anything
@@ -61,14 +68,16 @@ enum stage {
 	ST_START, ST_NO_VBUS, ST_CORE_RESET, ST_CONNECT, ST_PORT_ENABLE, ST_DEV_DESC8, ST_SET_ADDRESS,
 	ST_DEV_DESC, ST_CONF_DESC, ST_NO_MSC, ST_SET_CONFIG, ST_UNKNOWN_DEVICE,
 	ST_INQUIRY, ST_UNIT_READY, ST_CAPACITY,
-	ST_READ0, ST_THROUGHPUT, ST_PATTERN, ST_RANGE, ST_DONE
+	ST_READ0, ST_THROUGHPUT, ST_PATTERN, ST_RANGE, ST_MODE_SENSE, ST_WRITE,
+	ST_AFTER, ST_RECOVER, ST_DONE
 };
 
 enum xfer { X_OK, X_STALL, X_ERROR, X_TIMEOUT };
 
 enum {
 	OK_VBUS, OK_PORT, OK_ENUM, OK_INQUIRY, OK_READY,
-	OK_CAPACITY, OK_SECTOR0, OK_TPUT, OK_PATTERN, OK_RANGE, NOK
+	OK_CAPACITY, OK_SECTOR0, OK_TPUT, OK_PATTERN, OK_RANGE, OK_WP, OK_WRITE,
+	OK_AFTER, OK_RECOVER, NOK
 };
 
 struct results {
@@ -93,6 +102,10 @@ struct results {
 	uint32_t pattern_bad;		/* blocks that didn't match */
 	uint32_t first_bad_lba;
 	uint32_t range_passed;		/* READ(10) past the end: CSW said passed */
+	uint32_t range_sense;		/* its sense: key << 16 | ASC << 8 | ASCQ */
+	uint32_t mode_param;		/* MODE SENSE(6) device-specific byte (WP 0x80) */
+	uint32_t write_passed;		/* WRITE(10) to block 0: CSW said passed */
+	uint32_t write_sense;		/* its sense */
 	uint32_t naks;			/* NAKs retried (all transfers) */
 	uint32_t last_hcint;		/* HCINT of the last failed transfer */
 	uint32_t ok;
@@ -568,6 +581,39 @@ static bool scsi_in(const uint8_t *cdb, uint8_t cdb_len, void *data, uint32_t le
 	return csw[12] == 0;
 }
 
+/* One SCSI command, data out; true when the CSW says passed. */
+static bool scsi_out(const uint8_t *cdb, uint8_t cdb_len, const void *data, uint32_t len)
+{
+	uint8_t cbw[31] = { 'U', 'S', 'B', 'C' };
+	uint8_t csw[64];
+	uint32_t cn = 0;
+
+	tag++;
+	memcpy(&cbw[4], &tag, 4);
+	memcpy(&cbw[8], &len, 4);
+	cbw[12] = 0x00;		/* data out */
+	cbw[13] = 0;		/* LUN */
+	cbw[14] = cdb_len;
+	memcpy(&cbw[15], cdb, cdb_len);
+
+	if (bulk_out(cbw, sizeof(cbw)) != X_OK) {
+		return false;
+	}
+	/* bulk_out() sends one packet: the data goes mps bytes at a time. */
+	for (uint32_t off = 0; off < len; off += results.mps_out) {
+		const uint32_t n = len - off < results.mps_out ? len - off : results.mps_out;
+
+		if (bulk_out((const uint8_t *)data + off, n) != X_OK) {
+			return false;
+		}
+	}
+	if (bulk_in(csw, 13, &cn) != X_OK || cn != 13 || memcmp(csw, "USBS", 4) != 0 ||
+	    memcmp(&csw[4], &tag, 4) != 0) {
+		return false;
+	}
+	return csw[12] == 0;
+}
+
 static void request_sense(void)
 {
 	const uint8_t cdb[6] = { 0x03, 0, 0, 0, 18, 0 };
@@ -713,16 +759,73 @@ static bool msc_tests(void)
 		results.ok |= 1U << OK_PATTERN;
 	}
 
-	/* Past the end: the device must fail the command (last: it may leave
-	 * the bulk pipes out of step). */
+	/* Past the end: ILLEGAL REQUEST, LBA OUT OF RANGE. */
 	results.stage = ST_RANGE;
 	const uint32_t lba = ARTICLE_BLOCKS;
 	const uint8_t cdb[10] = { 0x28, 0, (uint8_t)(lba >> 24), (uint8_t)(lba >> 16),
 				  (uint8_t)(lba >> 8), (uint8_t)lba, 0, 0, 1, 0 };
 
 	results.range_passed = scsi_in(cdb, 10, buf, 512, &n);
-	if (!results.range_passed) {
+	results.sense = 0;
+	request_sense();
+	results.range_sense = results.sense;
+	if (!results.range_passed && results.range_sense == 0x052100) {
 		results.ok |= 1U << OK_RANGE;
+	}
+
+	/* MODE SENSE(6): write protected (device-specific parameter bit 7). */
+	results.stage = ST_MODE_SENSE;
+	const uint8_t ms6[6] = { 0x1A, 0, 0x3F, 0, 4, 0 };
+
+	if (!scsi_in(ms6, 6, d, 4, &n) || n < 3) {
+		return false;
+	}
+	results.mode_param = d[2];
+	if (d[2] & 0x80) {
+		results.ok |= 1U << OK_WP;
+	}
+
+	/* WRITE(10) of block 0 (zeros): DATA PROTECT, WRITE PROTECTED. */
+	results.stage = ST_WRITE;
+	const uint8_t w10[10] = { 0x2A, 0, 0, 0, 0, 0, 0, 0, 1, 0 };
+
+	memset(buf, 0, 512);
+	results.write_passed = scsi_out(w10, 10, buf, 512);
+	results.sense = 0;
+	request_sense();
+	results.write_sense = results.sense;
+	if (!results.write_passed && results.write_sense == 0x072700) {
+		results.ok |= 1U << OK_WRITE;
+	}
+
+	/* Still in step, and block 0 unchanged. */
+	results.stage = ST_AFTER;
+	if (read10(0, 1, buf) && memcmp(buf, mbr, 512) == 0) {
+		results.ok |= 1U << OK_AFTER;
+	}
+
+	/* Reset recovery: CBW of a WRITE(10), no data, then reset. */
+	results.stage = ST_RECOVER;
+	uint8_t cbw[31] = { 'U', 'S', 'B', 'C' };
+	const uint32_t wlen = 512;
+
+	tag++;
+	memcpy(&cbw[4], &tag, 4);
+	memcpy(&cbw[8], &wlen, 4);
+	cbw[14] = 10;
+	memcpy(&cbw[15], w10, 10);
+	if (bulk_out(cbw, sizeof(cbw)) != X_OK) {
+		return false;
+	}
+	dev_addr = 0;
+	bulk_pid_out = OTG_HCTSIZ_DPID_DATA0;
+	bulk_pid_in = OTG_HCTSIZ_DPID_DATA0;
+	if (!port_up() || !enumerate()) {
+		return false;
+	}
+	results.stage = ST_RECOVER;
+	if (scsi_in(inq, 6, d, 36, &n) && n == 36 && memcmp(&d[8], "HITL", 4) == 0) {
+		results.ok |= 1U << OK_RECOVER;
 	}
 	return true;
 }

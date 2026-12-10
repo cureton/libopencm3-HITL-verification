@@ -1,10 +1,9 @@
 /*
  * USB mass-storage test article: firmware for an unmodified WeAct Black
  * Pill (STM32F411) plugged into the modified board's USB-C port (OTG
- * adapter), as the device that usb-host-article-selftest tests. It is
- * linked at 0x08004000 (app-0x08004000.ld), behind WeAct's 16 KiB HID
- * bootloader, which stays: load it with WeAct_HID_Flash-CLI from a PC, or
- * with `make flash` through an ST-LINK (see the README).
+ * adapter), as the device that usb-host-article-selftest tests. Loaded
+ * with `make flash` through an ST-LINK on its SWD header, like the tests
+ * (this replaces WeAct's HID bootloader; see the README).
  *
  * A libopencm3 USB device (otgfs driver) using libopencm3's mass-storage
  * class (usb_msc_init()), VID:PID 1209:0002 (pid.codes test PID). The disk
@@ -13,7 +12,8 @@
  *  - block 0: an MBR, one partition of type 0xDA ("non-FS data") over
  *    blocks 1..16383, and the 0x55AA signature;
  *  - block n > 0: 128 little-endian words, word i = article_word(n, i).
- * Writes are refused.
+ * Write protected: usb_msc_init() gets no write_block (NULL), so MODE
+ * SENSE reports it and WRITEs fail with DATA PROTECT.
  *
  * The serial number string is the CRC-32 of this image as it sits in
  * flash (8 hex digits): it says which build the article runs.
@@ -24,7 +24,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
-#include <libopencm3/cm3/scb.h>
 #include <libopencm3/stm32/gpio.h>
 #include <libopencm3/stm32/rcc.h>
 #include <libopencm3/usb/dwc/otg_fs.h>
@@ -127,13 +126,6 @@ static int read_block(uint32_t lba, uint8_t *copy_to)
 	return 0;
 }
 
-static int write_block(uint32_t lba, const uint8_t *copy_from)
-{
-	(void)lba;
-	(void)copy_from;
-	return 1;	/* read-only */
-}
-
 static void set_config(usbd_device *dev, uint16_t wValue)
 {
 	(void)dev;
@@ -143,7 +135,6 @@ static void set_config(usbd_device *dev, uint16_t wValue)
 
 int main(void)
 {
-	SCB_VTOR = (uint32_t)&vector_table;
 	rcc_clock_setup_pll(&rcc_hse_25mhz_3v3[RCC_CLOCK_3V3_96MHZ]);
 
 	rcc_periph_clock_enable(RCC_GPIOA);
@@ -169,7 +160,7 @@ int main(void)
 	OTG_FS_GCCFG = (OTG_FS_GCCFG & ~OTG_GCCFG_VBUSBSEN) | OTG_GCCFG_NOVBUSSENS;
 
 	usb_msc_init(dev, 0x82, 64, 0x01, 64, "HITL", "MSC article", "1.00",
-		     ARTICLE_BLOCKS, read_block, write_block);
+		     ARTICLE_BLOCKS, read_block, NULL);
 	usbd_register_set_config_callback(dev, set_config);
 
 	for (;;) {

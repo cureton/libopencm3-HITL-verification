@@ -11,8 +11,8 @@ Part of [libopencm3-HITL-verification](../../README.md).
 |---|---|
 | `blink/` | Flashes the LED (PC13, lit when low). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
 | `usb-host-msc-selftest/` | The OTG FS core as a USB **host**, reading a USB stick on the USB-C port through an OTG adapter, read-only. The same test as on the [NUCLEO-F446ZE](../../stm32f446/st-nucleo-f446ze-otg/README.md), here on the F411's older OTG core (Synopsys 2.81a against the F446's 3.20a): VBUS present on PA9, port reset and speed, enumeration (descriptors, strings, SET_ADDRESS, SET_CONFIGURATION), bulk-only mass storage (INQUIRY, TEST UNIT READY, READ CAPACITY, sector 0's boot signature), 1 MiB read throughput, and a re-read that must match. |
-| `usb-host-article-selftest/` | Host and device both libopencm3, no PC: the host tests the **test article**, a second, unmodified Black Pill on the USB-C port running `usb-msc-article`. Enumeration (it must be 1209:0002 with a mass-storage interface), then libopencm3's mass-storage class against this host: INQUIRY, TEST UNIT READY, READ CAPACITY, the MBR, 1 MiB throughput, **every byte of the 8 MiB generated disk**, and a READ(10) past the end, which must fail. |
-| `usb-msc-article/` | The test article's firmware, a fixture, not a test: a libopencm3 USB mass-storage device (1209:0002, pid.codes test PID), read-only, 16384 generated 512-byte blocks ([`article.h`](article.h), shared with the host test). Its serial number is its image's CRC-32. Linked at 0x08004000, behind the article's WeAct HID bootloader ([`app-0x08004000.ld`](usb-msc-article/app-0x08004000.ld)). Not run on this board. |
+| `usb-host-article-selftest/` | Host and device both libopencm3, no PC: the host tests the **test article**, a second, unmodified Black Pill on the USB-C port running `usb-msc-article`. Enumeration (it must be 1209:0002 with a mass-storage interface), then libopencm3's mass-storage class against this host: INQUIRY, TEST UNIT READY, READ CAPACITY, the MBR, 1 MiB throughput, **every byte of the 8 MiB generated disk**. Then the class's error handling: a READ(10) past the end must fail with ILLEGAL REQUEST / LBA OUT OF RANGE, MODE SENSE(6) must report write protection, a WRITE(10) must fail with DATA PROTECT and leave block 0 as it was, and after a WRITE abandoned at its CBW plus a USB reset, the device must take the next command. |
+| `usb-msc-article/` | The test article's firmware, a fixture, not a test: a libopencm3 USB mass-storage device (1209:0002, pid.codes test PID), read-only, write protected, 16384 generated 512-byte blocks ([`article.h`](article.h), shared with the host test). Its serial number is its image's CRC-32. Flashed to the article through the ST-LINK, not run on this board. |
 
 The self-tests light the LED if they pass and flash it fast if not;
 the details are in `results`, and `stage` names where it stopped. It runs
@@ -65,17 +65,11 @@ make -C usb-host-article-selftest flash results
 
 ### Loading the test article
 
-Done once, outside the tests. `usb-msc-article` keeps the article's WeAct
-HID bootloader (0x08000000–0x08003FFF) and sits behind it. Build it with
-`make -C usb-msc-article`, then either:
-
-- **from a PC**: plug the article in with KEY held (its LED flashes fast
-  in the bootloader), and run WeAct's `WeAct_HID_Flash-CLI
-  build/usb-msc-article.bin` (from `Soft/WeAct_HID_FW_Bootloader` in
-  WeAct's [MiniSTM32F4x1 repository](https://github.com/WeActStudio/WeActStudio.MiniSTM32F4x1)); or
-- **through the ST-LINK**: wire it to the article's SWD header and run
-  `make -C usb-msc-article flash` (it writes at 0x08004000:
-  `FLASH_ADDR` in `../tools/flash.sh`).
+Done once, outside the tests, like any other image: wire the ST-LINK to
+the article's SWD header (SWDIO, SWCLK, GND; power it from its USB-C or
+the ST-LINK's 3.3 V) and run `make -C usb-msc-article flash`. It is
+linked at 0x08000000, so this erases WeAct's HID bootloader, which the
+article doesn't keep.
 
 As for the unmodified board: OpenOCD 0.12 through the ST-LINK (HLA, stock
 `stm32f4x` target, `../tools/stm32f411.cfg`), `make results` prints the
@@ -84,31 +78,48 @@ libopencm3 for `DEVICE=stm32f411ceu6`.
 
 ## Status
 
-**`usb-host-article-selftest`: runs, all checks pass except one library
-finding.** The F411's 2.81a OTG core as host, libopencm3's device stack
-and MSC class as the article: INQUIRY "HITL" / "MSC article", ready on
-the first TEST UNIT READY, READ CAPACITY 16384 × 512, the MBR exact, 998
-KiB/s over 1 MiB, all 16384 blocks (8 MiB) match the pattern. `ok =
-0x1ff`, `pass = 0` (everything but `OK_RANGE`):
+**`usb-host-article-selftest`: passes** (`ok = 0x3fff`, `pass = 1`),
+with the `usb_msc` fixes below. The F411's 2.81a OTG core as host,
+libopencm3's device stack and MSC class as the article (serial
+66AD0474): INQUIRY "HITL" / "MSC article", ready on the first TEST UNIT
+READY, READ CAPACITY 16384 × 512, the MBR exact, 997 KiB/s over 1 MiB,
+all 16384 blocks (8 MiB) match the pattern; READ(10) past the end fails
+with sense 05/21/00; MODE SENSE(6) device-specific byte 0x80; WRITE(10)
+fails with sense 07/27/00 and block 0 still reads back as the MBR; after
+an abandoned WRITE and a USB reset, INQUIRY answers. On a PC the article
+is now read-only (`/sys/block/sdX/ro` = 1, writes refused) and reads back
+all 8 MiB correctly (988 KiB/s).
 
-- **READ(10) past the end succeeds** (`range_passed = 1`):
-  `lib/usb/usb_msc.c` has no range check for READ/WRITE(6/10) ("TODO:
-  Check the lba & block_count for range"), and ignores the return value
-  of the application's `read_block()`/`write_block()` (`/* Error */`): the
-  article's `read_block()` refuses LBA 16384, and the host still gets 512
-  bytes of stale buffer and a CSW with status *passed*. Writes are the
-  same, so a refused write is reported as written. Left as found.
-- **A read-only device can't say so**: `scsi_mode_sense_6()` in
-  `lib/usb/usb_msc.c` answers MODE SENSE(6) with a fixed header whose
-  device-specific parameter is 0, so the write-protect bit (0x80) is
-  never set, and `usb_msc_init()` has no way to ask for it. Seen with
-  the article on a PC: it mounts as a writable disk, formatting it
-  "succeeds" (each refused write reported as done, above), and the PC
-  then reads back the generated MBR and pattern, so no filesystem ever
-  appears. Left as found, to fix later: a write-protect option for
-  `usb_msc_init()` reported in MODE SENSE, and `read_block()`/
-  `write_block()` errors (and out-of-range LBAs) failing the command
-  with sense data.
+`usb_msc` fixes in the fork (libopencm3 branch `usb-msc-errors`, merged
+into `stm32h5-dev`), found with the article:
+
+- **No range check, errors ignored:** READ/WRITE(6/10) past the last
+  block ran ("TODO: Check the lba & block_count for range"), and the
+  application's `read_block()`/`write_block()` return values were
+  ignored (`/* Error */`), so a refused read sent a stale buffer and a
+  refused write was reported as written. Now they fail with ILLEGAL
+  REQUEST / LBA OUT OF RANGE, or MEDIUM ERROR (unrecovered read error,
+  write error); the data phase still completes (zeros in, data out
+  discarded) so the pipes stay in step. For writes the CSW was queued
+  after the *first* data packet, before any block was written; it now
+  goes after the last, so it can carry a write error. A stray
+  `write_block()` one block past the request is gone.
+- **No write protection:** MODE SENSE(6) always said writable, and
+  `usb_msc_init()` had no way to ask: a PC "formatted" the article and
+  every write was silently lost. Now a NULL `write_block` makes the
+  medium write protected: MODE SENSE reports it (WP 0x80) and
+  WRITE/FORMAT UNIT fail with DATA PROTECT / WRITE PROTECTED.
+- **No recovery from a USB reset:** the transfer state survived a reset,
+  re-enumeration and Bulk-Only Mass Storage Reset (a no-op), so after a
+  host abandoned a command the device took the next CBW as data. Now
+  SET_CONFIGURATION and Bulk-Only Mass Storage Reset return it to
+  waiting for a CBW (`unlock()` called if `lock()` was).
+- Smaller: READ(6) ignored the top 5 LBA bits and took a transfer length
+  of 0 as 0 blocks (256); FORMAT UNIT skipped the last block; MODE SENSE
+  sent one uninitialised byte.
+
+Not tested on hardware: the MEDIUM ERROR paths (the article never fails
+a block) and FORMAT UNIT.
 
 **`usb-host-msc-selftest`: passes against the test article** (`pass =
 1`): full speed, READ CAPACITY 8 MiB, boot signature 0xAA55, partition
