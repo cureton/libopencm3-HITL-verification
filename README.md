@@ -38,8 +38,23 @@ on that port.
 
 | Processor | Board | Rig | Tests |
 |---|---|---|---|
-| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | A Black Pill **modified** for host use only (VBUS from the 5V rail), kept separate | USB host: mass storage (stick or test article), libopencm3 MSC test article |
+| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | A Black Pill **modified** for host use only (VBUS from the 5V rail), kept separate | USB host: mass storage (stick or test article); libopencm3's MSC device class against it, incl. error handling and write protection |
 | STM32F446 | [`stm32f446/st-nucleo-f446ze-otg`](stm32f446/st-nucleo-f446ze-otg/README.md) | The regression NUCLEO-F446ZE, CN13 switched to an OTG adapter (on-board VBUS switch) | USB host: mass storage |
+
+## libopencm3 fixes
+
+The submodule is the `stm32h5-dev` branch of `cureton/libopencm3`: the
+STM32H5 port (see the
+[H503 README](stm32h503/weact-stm32h503-coreboard/README.md#libopencm3-stm32h5-support))
+plus fixes for bugs these tests found. Each fix is also on its own
+branch off upstream `master` (`3f5ef9cc`), merged into `stm32h5-dev`.
+
+| Branch | Fix | Tested on |
+|---|---|---|
+| `dwc-rx-fifo-size` | OTG FS/HS device drivers: receive FIFO back to 128/512 words; 38 (upstream since March 2026) is under the minimum, and the F446's 3.20a core never enumerates ([details](stm32f446/st-nucleo-f446ze/README.md#fixed-in-the-fork)) | NUCLEO-F446ZE, WeAct F446, F411 (HS driver untested) |
+| `f4-overdrive` | F4 `rcc_clock_setup_pll()` turns over-drive on above 168 MHz (new `pwr_enable_overdrive()`/`pwr_disable_overdrive()`); `rcc.h` documents the 180 MHz presets' 45 MHz USB clock ([details](stm32f446/st-nucleo-f446ze/README.md#fixed-in-the-fork)) | NUCLEO-F446ZE, WeAct F446 |
+| `usb-msc-errors` | `usb_msc`: range checks, `read_block()`/`write_block()` errors reported, write protection (NULL `write_block`), recovery after a USB reset ([details](stm32f411/weact-stm32f411-blackpill-otg/README.md#status)) | F411 test article, F411 host and Linux |
+| `stm32h5-crc` | H5 CRC support (`stm32/crc.h`, programmable unit) | WeAct H503 |
 
 ## Layout
 
