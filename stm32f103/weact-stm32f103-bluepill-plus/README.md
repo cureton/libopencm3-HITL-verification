@@ -10,6 +10,7 @@ of [libopencm3-HITL-verification](../../README.md).
 | `blink/` | Flashes the LED (PB2, lit when high). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
 | `adc-selftest/` | Tests ADC1 with no wiring: ADC clock prescalers from the conversion rate, calibration, VDDA from VREFINT, the temperature sensor (typical V25 and slope), left alignment, a scan sequence read by DMA, injected conversions with an offset, the analog watchdog, TIM3 TRGO-triggered conversions, and that a software start only converts with EXTSEL = SWSTART. With the SPI self-test wires it also reads PA5/PA6/PA7 driven from PB13/PB14/PB15. |
 | `dma-selftest/` | Tests DMA1 with no wiring: memory-to-memory copies on all 7 channels with TC/HT flags, 8- to 32-bit width conversion, TC interrupts on every vector, TIM3_UP (channel 3) pacing writes to TIM3, stopping a running channel, and ADC1 into a circular buffer (channel 1). |
+| `harness-selftest/` | Checks the test harness before the self-tests: the five jumper wires. Drives each wire end high and low against both pulls; the other end must follow, and no other harness pin or pin to leave free may (a short or a misplaced wire). `report` says it in words, e.g. `PA5-PB13 ok; ... PASS`, or `OPEN`/`WEAK`/`SHORT` with the pins. Runs on the reset clock. |
 | `i2c-selftest/` | Tests I2C1 (PB6 SCL, PB7 SDA) as master. The F1 can't pull up an open-drain pin and the board has no I2C pull-ups, so the bus needs either the wires (PB6–PB10, PB7–PB11: PB10/PB11's input pull-ups then pull the bus up) or external pull-ups. Part 1: addresses an absent device at 100 and 400 kHz with several APB1 clocks, checking the NACK and timing SCL. Part 2 (wires and external pull-ups): writes to I2C2 as an interrupt-driven slave at 0x3C and reads back through a register index with a repeated start. `bus` reports what was found. |
 | `rtc-selftest/` | Tests the counter RTC on the 32.768 kHz LSE crystal, in two phases around a system reset: `rtc_auto_awake()` leaves a running RTC alone, and the counter and backup registers survive the reset; LSE accuracy against the HSE crystal; second, alarm (RTC and EXTI 17 vectors) and overflow flags; RTCSEL being write-once; LSI and HSE/128 clock sources. |
 | `spi-selftest/` | Tests SPI1 and SPI2 with no wiring: SCK rate for several prescalers on APB2 and APB1 (DMA-fed, up to 18 MHz), that each library call sends exactly one frame, and the receive path with MISO pulled up and down. With three wires, PA5–PB13, PA6–PB14 and PA7–PB15, SPI1 also exchanges frames with SPI2 as slave in all four modes, 8/16-bit, MSB and LSB first, and with hardware CRC (matching and mismatched polynomials). |
@@ -60,6 +61,8 @@ the part that needs them):
 | PA5–PB13 | SPI SCK (SPI1 ↔ SPI2) | `spi-selftest`, `adc-selftest` (wired part) |
 | PA6–PB14 | SPI MISO | `spi-selftest`, `adc-selftest` (wired part) |
 | PA7–PB15 | SPI MOSI | `spi-selftest`, `adc-selftest` (wired part) |
+
+To check the harness, run `make -C harness-selftest flash results` after fitting the wires: `report` ends in `PASS` when every wire is there and nothing is shorted, and names any wire that is open, weak or on the wrong pin.
 
 `timer-selftest` drives PWM on PA6 and PB6 and `usart-selftest` uses
 PB10, all with the jumpers in place.

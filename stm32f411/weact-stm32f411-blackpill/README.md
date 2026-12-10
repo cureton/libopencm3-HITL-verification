@@ -10,6 +10,7 @@ Studio STM32F411CEU6 "Black Pill" (MiniF4) core board V3.1
 | `blink/` | Flashes the LED (PC13, lit when low). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
 | `adc-selftest/` | Tests ADC1 with no wiring: ADC clock prescalers from the conversion rate, VDDA from VREFINT, temperature against TS_CAL1/TS_CAL2, VBAT/4, resolution, left alignment, a scan sequence, injected conversions with an offset, the analog watchdog, and TIM3 TRGO-triggered conversions. With the SPI self-test wires it also reads PA5/PA6/PA7 driven from PB13/PB14/PB15. |
 | `dma-selftest/` | Tests DMA1/DMA2 with no wiring: memory-to-memory copies on all 8 DMA2 streams with TC/HT flags, 8- to 32-bit packing through the FIFO, FIFO bursts, TC interrupts on every vector, TIM3_UP (DMA1 stream 2 channel 5) pacing writes to TIM3, stopping a running stream, and ADC1 into a double buffer. |
+| `harness-selftest/` | Checks the test harness before the self-tests: the five jumper wires and the PA9–5V wire. Drives each wire end high and low against both pulls; the other end must follow, and no other harness pin or pin to leave free may (a short or a misplaced wire). `report` says it in words, e.g. `PA5-PB13 ok; ... PASS`, or `OPEN`/`WEAK`/`SHORT` with the pins. Runs on the reset clock. |
 | `i2c-selftest/` | Tests I2C1 (PB8 SCL, PB9 SDA) as master: with no wiring, addresses an absent device at 100 and 400 kHz with several APB1 clocks, checking the NACK and STOP and timing SCL. With two wires, PB8–PB10 and PB9–PB3, also writes to I2C2 as an interrupt-driven slave at 0x3C and reads back through a register index with a repeated start. |
 | `rtc-selftest/` | Tests the RTC on the 32.768 kHz LSE crystal, in two phases around a system reset: the calendar and the 20 backup registers survive the reset; LSE accuracy against the HSE crystal; year-end, 30-day month and leap/non-leap February rollovers; 12-hour format; the single-field calendar setters; wakeup timer and alarm A/B interrupts; LSI and HSE/25 clock sources. |
 | `spi-selftest/` | Tests SPI1-5 with no wiring: SCK rate for several prescalers on APB1 and APB2, that each library call sends exactly one frame, and the receive path with MISO pulled up and down. With three wires, PA5–PB13, PA6–PB14 and PA7–PB15, SPI1 also exchanges frames with SPI2 as slave in all four modes, 8/16-bit, MSB and LSB first, and with hardware CRC (matching and mismatched polynomials). |
@@ -62,6 +63,8 @@ the part that needs them):
 | PA6–PB14 | SPI MISO | `spi-selftest`, `adc-selftest` (wired part) |
 | PA7–PB15 | SPI MOSI | `spi-selftest`, `adc-selftest` (wired part) |
 | PA9–5V | USB VBUS sense | `usb-vbus-selftest`, `usb-cdc-loopback` |
+
+To check the harness, run `make -C harness-selftest flash results` after fitting the wires: `report` ends in `PASS` when every wire is there and nothing is shorted, and names any wire that is open, weak or on the wrong pin.
 
 ## Build
 

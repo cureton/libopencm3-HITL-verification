@@ -9,6 +9,7 @@ Studio STM32H503CB core board V1.0 (`BOARD = weact-stm32h503-coreboard` in
 |---|---|
 | `blink/` | Flashes the LED (PC13). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
 | `adc-selftest/` | Tests ADC1 with no wiring: ADC clock from each source (async HCLK, SYSCLK, PLL2 R, HSE, HSI, CSI; sync HCLK/4) from the conversion rate, calibration, VDDA from VREFINT, temperature, VBAT and VDDCORE against the factory calibration, resolution, left alignment, a channel sequence, oversampling, and TIM6-triggered conversions. With the SPI self-test wires it also reads PA5/PA6/PA7 driven from PB13/PB14/PB15, and PA6-PA7 differentially. |
+| `harness-selftest/` | Checks the test harness before the self-tests: the five jumper wires. Drives each wire end high and low against both pulls; the other end must follow, and no other harness pin or pin to leave free may (a short or a misplaced wire). `report` says it in words, e.g. `PA5-PB13 ok; ... PASS`, or `OPEN`/`WEAK`/`SHORT` with the pins. Runs on the reset clock. |
 | `usart-selftest/` | Tests USART1-3 and LPUART1 with no wiring (single-wire half-duplex, so each byte echoes back): every byte value, baud rate timed with the cycle counter, parity, 2 stop bits, FIFO mode, and each kernel clock source. |
 | `dac-selftest/` | Tests DAC1 with no wiring, measuring its outputs (PA4, PA5) with ADC1 on the same pins: buffered and unbuffered levels on both channels, 12/8-bit and dual data formats, software trigger, TIM6/TIM7 triggers driving triangle generation (which checks the H5 trigger numbering), and noise generation. |
 | `dma-selftest/` | Tests GPDMA1/GPDMA2 with no wiring: memory-to-memory copies on all 16 channels with TC/HT flags, data width conversion, TC interrupts, the TIM3_UP request (number 81, above the old 6-bit mask) pacing writes to TIM3, ADC1 to memory, triggers (channel-to-channel and TIM2 TRGO), stopping a running channel, a linked list, and a source stride on 2D channel 7. |
@@ -56,6 +57,8 @@ the part that needs them):
 | PA5–PB13 | SPI SCK (SPI1 ↔ SPI2) | `spi-selftest`, `adc-selftest` (wired part) |
 | PA6–PB14 | SPI MISO | `spi-selftest`, `adc-selftest` (wired part, differential) |
 | PA7–PB15 | SPI MOSI | `spi-selftest`, `adc-selftest` (wired part, differential) |
+
+To check the harness, run `make -C harness-selftest flash results` after fitting the wires: `report` ends in `PASS` when every wire is there and nothing is shorted, and names any wire that is open, weak or on the wrong pin.
 
 ## Build
 
