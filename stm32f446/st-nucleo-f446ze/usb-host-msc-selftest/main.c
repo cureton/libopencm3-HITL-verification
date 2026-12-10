@@ -90,6 +90,7 @@ struct results {
 	uint32_t pa9_before, pa10_id;	/* VBUS and ID before VBUS on */
 	uint32_t pa9_after, pg7_oc;	/* VBUS after, overcurrent pin (1 = ok) */
 	uint32_t gsnpsid;		/* OTG core ID */
+	uint32_t host_mode_ms;		/* forced host mode took effect after */
 	uint32_t hprt;			/* after the port reset */
 	uint32_t speed;			/* 1 full, 2 low */
 	uint16_t vid, pid, bcd_usb;
@@ -171,10 +172,16 @@ static bool core_init(void)
 	OTG_FS_GCCFG = OTG_GCCFG_PWRDWN;
 	OTG_FS_GUSBCFG = (OTG_FS_GUSBCFG & ~(OTG_GUSBCFG_FDMOD | OTG_GUSBCFG_FHMOD)) |
 			 OTG_GUSBCFG_FHMOD;
-	delay_ms(50);	/* forced mode takes effect after 25 ms */
-	if (!(OTG_FS_GINTSTS & OTG_GINTSTS_CMOD)) {
+	/*
+	 * RM: forced host mode takes effect after at least 25 ms. Poll for it:
+	 * the F411's 2.81a core took 61 ms, longer than a fixed 50 ms wait.
+	 */
+	const uint32_t t_mode = dwt_read_cycle_counter();
+
+	if (!wait_ms(&OTG_FS_GINTSTS, OTG_GINTSTS_CMOD, OTG_GINTSTS_CMOD, 200)) {
 		return false;
 	}
+	results.host_mode_ms = cycles_since(t_mode) / (rcc_ahb_frequency / 1000U);
 	OTG_FS_PCGCCTL = 0;
 
 	/* Full/low-speed only, 48 MHz PHY clock, 1 ms frames. */
@@ -485,6 +492,10 @@ static bool enumerate(void)
 		return false;
 	}
 	results.config_value = d[5];
+	/* Strings before the class check, so any device is named. */
+	(void)get_string(i_manuf, results.manufacturer, sizeof(results.manufacturer));
+	(void)get_string(i_product, results.product, sizeof(results.product));
+	(void)get_string(i_serial, results.serial, sizeof(results.serial));
 
 	/* The first mass-storage, SCSI, bulk-only interface and its bulk pair. */
 	results.stage = ST_NO_MSC;
@@ -515,9 +526,6 @@ static bool enumerate(void)
 	if (!found) {
 		return false;
 	}
-	(void)get_string(i_manuf, results.manufacturer, sizeof(results.manufacturer));
-	(void)get_string(i_product, results.product, sizeof(results.product));
-	(void)get_string(i_serial, results.serial, sizeof(results.serial));
 
 	results.stage = ST_SET_CONFIG;
 	if (control(0x00, 9, results.config_value, 0, NULL, 0, NULL) != X_OK) {

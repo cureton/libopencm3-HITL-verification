@@ -18,7 +18,8 @@ after `BOARD` in that board's `board.mk`:
 |---|---|---|
 | STM32H503 | [`stm32h503/weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | RCC/USB, ADC, DAC, DMA, I2C, I3C, LPTIM, RTC, SPI, timers, USART |
 | STM32F411 | [`stm32f411/weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | RCC/USB (incl. VBUS sensing), ADC, DMA, I2C, RTC, SPI, timers, USART |
-| STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB (incl. VBUS sensing), ADC, CAN, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
+| STM32F411 | [`stm32f411/weact-stm32f411-blackpill-otg`](stm32f411/weact-stm32f411-blackpill-otg/README.md) | USB host (mass storage, and a libopencm3 MSC device as test article), on a modified board kept for host use |
+| STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB device (incl. VBUS sensing) and host (mass storage), ADC, CAN, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
 | STM32F103 | [`stm32f103/weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | RCC/USB, ADC, DMA, I2C, RTC, SPI, timers, USART |
 
 ## Layout

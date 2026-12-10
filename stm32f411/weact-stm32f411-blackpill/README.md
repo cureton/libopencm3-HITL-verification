@@ -5,6 +5,9 @@ Studio STM32F411CEU6 "Black Pill" (MiniF4) core board V3.1
 (`BOARD = weact-stm32f411-blackpill` in [`board.mk`](board.mk)). Part of
 [libopencm3-HITL-verification](../../README.md).
 
+USB host tests run on a separate, modified board kept for that:
+[`weact-stm32f411-blackpill-otg`](../weact-stm32f411-blackpill-otg/README.md).
+
 | Project | What it does |
 |---|---|
 | `blink/` | Flashes the LED (PC13, lit when low). Each press of KEY (PA0) steps the rate slow → medium → fast; holding KEY keeps the LED on. |
