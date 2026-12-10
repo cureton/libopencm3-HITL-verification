@@ -174,7 +174,10 @@ work around them where an application would have to):
   address and nothing more: the IN data is sent (DIEPTSIZ0 empties), but
   the host's status-stage OUT gets a NAK (DOEPINT0 NAK, a 3.x-only flag),
   and the host gives up. VBUS sensing is right (VBDEN, B-session valid), and
-  the same firmware enumerates on the F411. In host mode the same core
+  the same firmware enumerates on the F411,
+  while a second F446 board fails the same way
+  ([`weact-stm32f446-coreboard`](../weact-stm32f446-coreboard/README.md)),
+  so it isn't this board. In host mode the same core
   enumerates and moves data at full speed
   ([`st-nucleo-f446ze-otg`](../st-nucleo-f446ze-otg/README.md)), so the
   failure is in libopencm3's device driver on this core, not the chip.
