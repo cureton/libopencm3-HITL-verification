@@ -87,9 +87,11 @@ make -C blink flash
 ```
 
 `../tools/flash.sh` programs the `.bin` with OpenOCD 0.12 (its stock
-`stm32f1x` target, ST-Link in HLA mode). The SWD clock defaults to
-1000 kHz; set `SWD_KHZ=` to change it (`../tools/stm32f103.cfg` keeps it
-through resets).
+`stm32f1x` target), through an ST-LINK in HLA mode or, with
+`PROBE=cmsis-dap` (on the command line or in `mk/rig.mk`), a CMSIS-DAP
+probe; this board has run every test through a WCH-Link in ARM mode.
+The SWD clock defaults to 1000 kHz; set `SWD_KHZ=` to change it
+(`../tools/stm32f103.cfg` keeps it through resets).
 
 ## Results
 

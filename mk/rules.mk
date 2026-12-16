@@ -54,25 +54,34 @@ $(BUILD)/%.bin: $(BUILD)/%.elf
 $(BUILD):
 	mkdir -p $@
 
-# Which ST-LINK reaches this board when more than one is plugged in: the
-# bench's mk/rig.mk (git-ignored; see rig.mk.example) sets
-# <board path>_STLINK_PID (the board directory from the top, e.g.
-# stm32f411/weact-stm32f411-blackpill: the same board can be in more
-# than one place) or <board>_STLINK_PID, or STLINK_PID=0x... on the
-# command line. With two or more ST-LINKs and none chosen, flash and
-# results refuse to run rather than reach whichever board OpenOCD finds
-# first.
+# Which debug probe reaches this board. The bench's mk/rig.mk (git-ignored;
+# see rig.mk.example) can set, per board, by <board path> (the board
+# directory from the top, e.g. stm32f411/weact-stm32f411-blackpill: the
+# same board can be in more than one place) or by <board> name:
+#   <board path>_PROBE       stlink (the default) or cmsis-dap
+#   <board path>_STLINK_PID  which ST-LINK, by USB product ID, when more
+#                            than one is plugged in
+# PROBE=... and STLINK_PID=0x... on the command line override them. With
+# two or more ST-LINKs and none chosen, flash and results refuse to run
+# rather than reach whichever board OpenOCD finds first.
 -include $(ROOT)/mk/rig.mk
 BOARD_PATH := $(patsubst $(ROOT)/%,%,$(BOARD_DIR))
+PROBE      ?= $(or $($(BOARD_PATH)_PROBE),$($(BOARD)_PROBE),stlink)
 STLINK_PID ?= $(or $($(BOARD_PATH)_STLINK_PID),$($(BOARD)_STLINK_PID))
 
+ifeq (,$(filter stlink cmsis-dap,$(PROBE)))
+$(error PROBE=$(PROBE): use stlink or cmsis-dap)
+endif
+
 probe-check:
+ifeq ($(PROBE),stlink)
 	@if [ -z "$(STLINK_PID)" ] && [ "$$(lsusb -d 0483: 2>/dev/null | grep -ci st-link)" -gt 1 ]; then \
 		echo "More than one ST-LINK is plugged in: set $(BOARD_PATH)_STLINK_PID in mk/rig.mk" \
 		     "(or STLINK_PID=0x... on the command line)." >&2; exit 1; fi
+endif
 
 flash: $(BUILD)/$(PROJECT).bin probe-check
-	STLINK_PID=$(STLINK_PID) $(FLASH_CMD) $<
+	PROBE=$(PROBE) STLINK_PID=$(STLINK_PID) $(FLASH_CMD) $<
 
 # Print the test's results from the running target: gdb attaches through
 # OpenOCD (halting the core briefly), prints them and detaches. The commands
@@ -80,7 +89,7 @@ flash: $(BUILD)/$(PROJECT).bin probe-check
 RESULTS ?= results
 GDB     ?= gdb-multiarch
 
-OPENOCD_PROBE := -c 'set STLINK_PID $(STLINK_PID)' $(OPENOCD_ARGS)
+OPENOCD_PROBE := -c 'set PROBE $(PROBE)' -c 'set STLINK_PID $(STLINK_PID)' $(OPENOCD_ARGS)
 
 results: $(ELF) probe-check
 	@openocd $(OPENOCD_PROBE) -c init -c check_chip -c shutdown > $(BUILD)/check.log 2>&1 || \

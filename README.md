@@ -74,6 +74,7 @@ branch off upstream `master` (`3f5ef9cc`), merged into `stm32h5-dev`.
 ```
 libopencm3/                 submodule: cureton/libopencm3, stm32h5-dev branch
 mk/rules.mk                 shared build rules
+mk/probe.tcl                debug probe setup for OpenOCD (ST-LINK or CMSIS-DAP)
 mk/rig.mk                   this bench's probes (git-ignored; see rig.mk.example)
 app-test-lib/               code the tests and reference hardware share
 oot-drivers/                out-of-tree drivers, candidates for libopencm3
@@ -103,13 +104,17 @@ make -C stm32h503/weact-stm32h503-coreboard/adc-selftest results   # once it has
 its result variables (`results` unless the test's Makefile sets
 `RESULTS`) and detaches, leaving it running.
 
-With more than one ST-LINK plugged in, your `mk/rig.mk` (copied from
-[`mk/rig.mk.example`](mk/rig.mk.example); every bench wires its own)
-names each board directory's ST-LINK by USB product ID
-(`<board path>_STLINK_PID` or `<board>_STLINK_PID`, or `STLINK_PID=` on
-the command line); `make flash` and `make results` refuse to run without
-one. Both also read the chip's device ID first and stop if it is the
-wrong chip.
+The debug probe is an ST-LINK unless your `mk/rig.mk` (copied from
+[`mk/rig.mk.example`](mk/rig.mk.example); every bench wires its own) says
+otherwise: `<board path>_PROBE := cmsis-dap` (or `PROBE=cmsis-dap` on the
+command line) uses any CMSIS-DAP probe instead, such as a WCH-Link in ARM
+mode; OpenOCD takes the first one it finds. With more than one ST-LINK
+plugged in, `mk/rig.mk` also names each board directory's ST-LINK by USB
+product ID (`<board path>_STLINK_PID` or `<board>_STLINK_PID`, or
+`STLINK_PID=` on the command line); `make flash` and `make results`
+refuse to run without one. Both also read the chip's device ID first and
+stop if it is the wrong chip. The probe setup for OpenOCD is in
+[`mk/probe.tcl`](mk/probe.tcl), shared by every `<processor>/tools/*.cfg`.
 
 Needs `arm-none-eabi-gcc`, Python 3, OpenOCD and `gdb-multiarch` (set
 `GDB=` for another gdb). See each board's README for the debugger wiring
