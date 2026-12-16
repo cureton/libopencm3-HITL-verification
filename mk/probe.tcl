@@ -8,7 +8,11 @@
 #              when more than one is plugged in (see mk/rig.mk.example).
 #   cmsis-dap  any CMSIS-DAP probe (v1 or v2), e.g. a WCH-Link in ARM
 #              mode (1a86:8012) or a Black Pill running CMSIS-DAP firmware.
-#              OpenOCD takes the first one it finds.
+#
+# PROBE_SERIAL (optional): the probe's USB serial number (lsusb -v, or
+# /sys/bus/usb/devices/*/serial), so that with several probes plugged in
+# OpenOCD opens this one and no other. Unset, it takes the first probe
+# of the kind it finds (narrowed by STLINK_PID for an ST-LINK).
 
 if { ![info exists PROBE] || $PROBE eq "" } { set PROBE stlink }
 
@@ -39,4 +43,8 @@ switch -- $PROBE {
 	default {
 		error "PROBE=$PROBE: use stlink or cmsis-dap"
 	}
+}
+
+if { [info exists PROBE_SERIAL] && $PROBE_SERIAL ne "" } {
+	adapter serial $PROBE_SERIAL
 }

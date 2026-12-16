@@ -108,12 +108,14 @@ The debug probe is an ST-LINK unless your `mk/rig.mk` (copied from
 [`mk/rig.mk.example`](mk/rig.mk.example); every bench wires its own) says
 otherwise: `<board path>_PROBE := cmsis-dap` (or `PROBE=cmsis-dap` on the
 command line) uses any CMSIS-DAP probe instead, such as a WCH-Link in ARM
-mode; OpenOCD takes the first one it finds. With more than one ST-LINK
-plugged in, `mk/rig.mk` also names each board directory's ST-LINK by USB
-product ID (`<board path>_STLINK_PID` or `<board>_STLINK_PID`, or
-`STLINK_PID=` on the command line); `make flash` and `make results`
-refuse to run without one. Both also read the chip's device ID first and
-stop if it is the wrong chip. The probe setup for OpenOCD is in
+mode. With several probes plugged in, `<board path>_PROBE_SERIAL` (or
+`PROBE_SERIAL=`) names the probe wired to each board by its USB serial
+number, and OpenOCD opens that one or none. ST-LINK clones without a
+usable serial number are told apart by USB product ID instead
+(`<board path>_STLINK_PID` or `STLINK_PID=`); with more than one ST-LINK
+plugged in and neither set, `make flash` and `make results` refuse to
+run. Both also read the chip's device ID first and stop if it is the
+wrong chip. The probe setup for OpenOCD is in
 [`mk/probe.tcl`](mk/probe.tcl), shared by every `<processor>/tools/*.cfg`.
 
 Needs `arm-none-eabi-gcc`, Python 3, OpenOCD and `gdb-multiarch` (set

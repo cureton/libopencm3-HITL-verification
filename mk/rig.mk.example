@@ -1,19 +1,24 @@
 # This bench's probes: copy to mk/rig.mk (git-ignored) and edit. Every
 # bench wires its own, so nothing here is required: unset, a board is
-# reached through an ST-LINK. PROBE=... and STLINK_PID=0x... on the make
-# command line override these.
+# reached through an ST-LINK. PROBE=..., PROBE_SERIAL=... and
+# STLINK_PID=0x... on the make command line override these.
 #
 # <board>_PROBE: the kind of debug probe wired to the board.
 #   stlink     ST-LINK/V2 or later (the default)
 #   cmsis-dap  any CMSIS-DAP probe, e.g. a WCH-Link in ARM mode (1a86:8012;
 #              Linux needs a udev rule giving your user access to it) or
-#              a Black Pill running CMSIS-DAP firmware. OpenOCD takes the
-#              first CMSIS-DAP probe it finds, so plug in only one.
+#              a Black Pill running CMSIS-DAP firmware.
 #
-# <board>_STLINK_PID: only needed with more than one ST-LINK plugged in:
-# then each board directory is given the USB product ID of the ST-LINK
-# wired to it, so `make flash` and `make results` reach the right board
-# (they refuse to guess).
+# <board>_PROBE_SERIAL: the USB serial number of the probe wired to the
+# board (cat /sys/bus/usb/devices/*/serial, or lsusb -v), so that with
+# several probes plugged in each make reaches its own board; OpenOCD
+# refuses to start if that probe isn't there. Unset, OpenOCD takes the
+# first probe of the kind it finds.
+#
+# <board>_STLINK_PID: for ST-LINKs without a usable serial number (many
+# ST-LINK/V2 clones report garbage or share one): picks the ST-LINK by USB
+# product ID instead. With more than one ST-LINK plugged in, `make flash`
+# and `make results` refuse to guess unless one of the two is set.
 #
 # ST-LINK USB product IDs (lsusb -d 0483:):
 #   0x3748  ST-LINK/V2 and its clones
@@ -30,3 +35,5 @@
 # reference-hw/weact-stm32f411-blackpill_STLINK_PID    := 0x374b
 # weact-stm32h503-coreboard_STLINK_PID                 := 0x3748
 # stm32f103/weact-stm32f103-bluepill-plus_PROBE        := cmsis-dap
+# stm32f446/weact-stm32f446-coreboard_PROBE         := cmsis-dap
+# stm32f446/weact-stm32f446-coreboard_PROBE_SERIAL  := E2DF8F06687D
