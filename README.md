@@ -40,7 +40,7 @@ tests, a cable to the PC.
 
 Each chip's peripherals (from its reference manual) against the tests
 above and the libopencm3 this repo builds (the `stm32h5-dev` branch of
-the [fork](https://github.com/cureton/libopencm3)). "Register definitions
+the [fork](https://github.com/cureton/libopencm3-h5-support)). "Register definitions
 only" means libopencm3 has a header with the registers but no driver
 functions: an application can program the peripheral, but nothing in the
 library is there to test.
@@ -80,7 +80,7 @@ probe. No PC on that port. The device is one of:
 
 ## libopencm3 fixes
 
-The submodule is the `stm32h5-dev` branch of `cureton/libopencm3`: the
+The submodule is the `stm32h5-dev` branch of `cureton/libopencm3-h5-support`: the
 STM32H5 port (see the
 [H503 README](stm32h503/weact-stm32h503-coreboard/README.md#libopencm3-stm32h5-support))
 plus fixes for bugs these tests found. Each fix is also on its own
@@ -99,7 +99,7 @@ branch off upstream `master` (`3f5ef9cc`; the G0 fixes off `a3977e14`), merged i
 ## Layout
 
 ```
-libopencm3/                 submodule: cureton/libopencm3, stm32h5-dev branch
+libopencm3/                 submodule: cureton/libopencm3-h5-support, stm32h5-dev branch
 mk/rules.mk                 shared build rules
 mk/probe.tcl                debug probe setup for OpenOCD (ST-LINK or CMSIS-DAP)
 mk/rig.mk                   this bench's probes (git-ignored; see rig.mk.example)

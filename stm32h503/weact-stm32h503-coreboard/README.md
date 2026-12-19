@@ -110,7 +110,7 @@ by a zero-length packet so the host's read completes. Measured ~360 KiB/s.
 
 ## libopencm3 STM32H5 support
 
-On the `stm32h5-dev` branch of the submodule (`cureton/libopencm3`):
+On the `stm32h5-dev` branch of the submodule (`cureton/libopencm3-h5-support`):
 
 - `stm32/h5` family: memory map, IRQ table (134 vectors, all H5 parts),
   RCC (oscillators, PLL1-3, bus prescalers, `rcc_clock_setup_pll()` with
