@@ -33,6 +33,7 @@ tests, a cable to the PC.
 | STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB device (incl. VBUS sensing), ADC, CAN, CRC, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
 | STM32F446 | [`stm32f446/weact-stm32f446-coreboard`](stm32f446/weact-stm32f446-coreboard/README.md) | RCC with a real HSE crystal, USB device (incl. VBUS sensing), and the USB device core as the DUT for the F411 USB host board (the newer OTG core): a second F446 board |
 | STM32F103 | [`stm32f103/weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | RCC/USB, ADC, CRC, DMA, I2C, RTC, SPI, timers, USART |
+| STM32G030 | [`stm32g030/weact-stm32g030-coreboard`](stm32g030/weact-stm32g030-coreboard/README.md) | ADC, CRC (programmable), DMA/DMAMUX, timers (TIM1/3/14/16/17), USART; SPI, I2C and the harness check to come (wires not fitted yet) |
 
 #### Gaps: what isn't tested, and what libopencm3 doesn't support
 
@@ -48,6 +49,7 @@ library is there to test.
 | STM32F103 (C8) | ADC2, CAN, IWDG, EXTI on GPIO pins (only the RTC alarm line is tested), flash erase/program, PWR low-power modes | WWDG (register definitions only) |
 | STM32F411 | I2C3, IWDG, EXTI on GPIO pins, flash erase/program, PWR low-power modes | SDIO, I2S (on SPI1-5) and WWDG (register definitions only); USB host mode (the host tests use this repo's [`oot-drivers/dwc-host`](oot-drivers/README.md)) |
 | STM32F446 | ADC2, ADC3 (and dual/triple ADC modes), I2C3, USB OTG HS, QUADSPI, FMC, DCMI, IWDG, EXTI on GPIO pins, flash erase/program, PWR low-power modes (over-drive is tested) | SAI1/2, FMPI2C1 (base address only), SPDIFRX, HDMI-CEC (libopencm3's CEC is F0 only); SDIO, I2S (on SPI1-3) and WWDG (register definitions only); USB host mode |
+| STM32G030 (F6) | SPI1/2 and I2C1/2 (tests waiting for wires), IWDG, EXTI, flash erase/program, PWR low-power modes; ADC oversampling and external triggers (no calls: tested by register) | RTC (no G0 driver), I2S1 (on SPI1), WWDG; `rcc_get_adc_clk_freq()`; `rcc_get_timer_clk_freq()` ignores the TIM16/17 SYSCLK erratum |
 | STM32H503 | flash erase/program (checked by hand while porting, no self-test), PWR low-power modes | **No H5 support upstream at all**: everything here is in the fork. Not in the fork either: EXTI, IWDG, FDCAN1, RNG, HASH, COMP, OPAMP, DTS (temperature sensor), SBS, I2S (on SPI1-3), TAMP beyond its backup registers; WWDG (register definitions only); ICACHE (declared, but not built for H5); USB host mode |
 
 GPIO, RCC, CRC and DMA are covered on every processor. Peripherals the
@@ -80,7 +82,7 @@ The submodule is the `stm32h5-dev` branch of `cureton/libopencm3`: the
 STM32H5 port (see the
 [H503 README](stm32h503/weact-stm32h503-coreboard/README.md#libopencm3-stm32h5-support))
 plus fixes for bugs these tests found. Each fix is also on its own
-branch off upstream `master` (`3f5ef9cc`), merged into `stm32h5-dev`.
+branch off upstream `master` (`3f5ef9cc`; the G0 fixes off `a3977e14`), merged into `stm32h5-dev`.
 
 | Branch | Fix | Tested on |
 |---|---|---|
@@ -89,6 +91,8 @@ branch off upstream `master` (`3f5ef9cc`), merged into `stm32h5-dev`.
 | `usb-msc-errors` | `usb_msc`: range checks, `read_block()`/`write_block()` errors reported, write protection (NULL `write_block`), recovery after a USB reset ([details](stm32f411/weact-stm32f411-blackpill-otg/README.md#status)) | F411 reference MSC device, F411 host and Linux |
 | `usb-core-fixes` | USB device core and DWC driver: EP0 STALL on the OUT side too, replies cut to `wLength` and descriptors built within the control buffer, isochronous even/odd frames, no TX FIFO leak on SET_INTERFACE, configuration index and unconfigured GET/SET_INTERFACE range checks, no lost IN completions ([details](stm32f411/weact-stm32f411-blackpill-otg/README.md#status)) | F411 and WeAct F446 as the device, F411 host (other DWC parts build only) |
 | `stm32h5-crc` | H5 CRC support (`stm32/crc.h`, programmable unit) | WeAct H503 |
+| `g0-crc-v2` | G0: build `crc_v2.c`, whose calls `g0/crc.h` already declared (programs using them failed to link) | WeAct G030 |
+| `g0-timer-ic-polarity` | G0: `timer_ic_set_polarity()` and `enum tim_ic_pol`, from the F0/G4 timer code | WeAct G030 |
 
 ## Layout
 
@@ -173,7 +177,7 @@ suggestions are examples; check that each one exposes USB and SWD.
 | 5 | STM32L0 | L053, L073 | Low-power, smaller user base | — | Order later (e.g. Nucleo-L053R8) |
 | 6 | STM32G4 | G431, G474 | Less common; actively changing upstream | — | **Order** (e.g. WeAct G431 core board) |
 | 7 | STM32H7 | H743, H750 | Less common; actively changing upstream | — | Order later (e.g. WeAct H743/H750 core board) |
-| 8 | STM32G0 | G071, G0B1 | Less common | — | Order later (e.g. Nucleo-G0B1RE) |
+| 8 | STM32G0 | G030, G071, G0B1 | Less common | [`weact-stm32g030-coreboard`](stm32g030/weact-stm32g030-coreboard/README.md) | Have (G030: no USB; a USB part such as the G0B1 later) |
 | 9 | STM32F3, F7 | F303, F746 | Supported, few users | — | Optional |
 | 10 | STM32U5 | U575 | New, actively changing upstream | — | Optional (e.g. Nucleo-U575ZI-Q) |
 | — | STM32H5 | H503 | New port (our `stm32h5-dev` fork) | [`weact-stm32h503-coreboard`](stm32h503/weact-stm32h503-coreboard/README.md) | Have |
