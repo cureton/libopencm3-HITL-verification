@@ -32,6 +32,7 @@ tests, a cable to the PC.
 | STM32F411 | [`stm32f411/weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md) | RCC/USB (incl. VBUS sensing), ADC, CRC, DMA, I2C, RTC, SPI, timers, USART; the USB device core as the DUT for the USB host board (below) |
 | STM32F446 | [`stm32f446/st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | RCC (all F4 presets), USB device (incl. VBUS sensing), ADC, CAN, CRC, DAC, DMA, I2C, RTC, SPI, timers (TIM1-14), USART (all six) |
 | STM32F446 | [`stm32f446/weact-stm32f446-coreboard`](stm32f446/weact-stm32f446-coreboard/README.md) | RCC with a real HSE crystal, USB device (incl. VBUS sensing), and the USB device core as the DUT for the F411 USB host board (the newer OTG core): a second F446 board |
+| STM32F405 | [`stm32f405/weact-stm32f405-coreboard`](stm32f405/weact-stm32f405-coreboard/README.md) | The Nucleo F446's tests on the original F40x silicon: RCC (crystal), ADC, CAN, CRC, DAC, DMA, I2C, RTC, SPI, timers, USART (all six), USB device (incl. VBUS sensing, older OTG core); wired parts and USB with the PA9 jumper still to run |
 | STM32F103 | [`stm32f103/weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | RCC/USB, ADC, CRC, DMA, I2C, RTC, SPI, timers, USART |
 | STM32G030 | [`stm32g030/weact-stm32g030-coreboard`](stm32g030/weact-stm32g030-coreboard/README.md) | ADC, CRC (programmable), DMA/DMAMUX, timers (TIM1/3/14/16/17), USART; SPI, I2C and the harness check to come (wires not fitted yet) |
 
@@ -48,6 +49,7 @@ library is there to test.
 |---|---|---|
 | STM32F103 (C8) | ADC2, CAN, IWDG, EXTI on GPIO pins (only the RTC alarm line is tested), flash erase/program, PWR low-power modes | WWDG (register definitions only) |
 | STM32F411 | I2C3, IWDG, EXTI on GPIO pins, flash erase/program, PWR low-power modes | SDIO, I2S (on SPI1-5) and WWDG (register definitions only); USB host mode (the host tests use this repo's [`oot-drivers/dwc-host`](oot-drivers/README.md)) |
+| STM32F405 | ADC2, ADC3 (and dual/triple modes), I2C3, USB OTG HS (no connector), SDIO (microSD socket fitted but no test), IWDG, EXTI on GPIO pins, flash erase/program, PWR low-power modes | I2S (on SPI2/3) and WWDG (register definitions only); USB host mode |
 | STM32F446 | ADC2, ADC3 (and dual/triple ADC modes), I2C3, USB OTG HS, QUADSPI, FMC, DCMI, IWDG, EXTI on GPIO pins, flash erase/program, PWR low-power modes (over-drive is tested) | SAI1/2, FMPI2C1 (base address only), SPDIFRX, HDMI-CEC (libopencm3's CEC is F0 only); SDIO, I2S (on SPI1-3) and WWDG (register definitions only); USB host mode |
 | STM32G030 (F6) | SPI1/2 and I2C1/2 (tests waiting for wires), IWDG, EXTI, flash erase/program, PWR low-power modes; ADC oversampling and external triggers (no calls: tested by register) | RTC (no G0 driver), I2S1 (on SPI1), WWDG; `rcc_get_adc_clk_freq()`; `rcc_get_timer_clk_freq()` ignores the TIM16/17 SYSCLK erratum |
 | STM32H503 | flash erase/program (checked by hand while porting, no self-test), PWR low-power modes | **No H5 support upstream at all**: everything here is in the fork. Not in the fork either: EXTI, IWDG, FDCAN1, RNG, HASH, COMP, OPAMP, DTS (temperature sensor), SBS, I2S (on SPI1-3), TAMP beyond its backup registers; WWDG (register definitions only); ICACHE (declared, but not built for H5); USB host mode |
@@ -171,7 +173,7 @@ suggestions are examples; check that each one exposes USB and SWD.
 | Rank | Family | Typical parts | Use | Board here | Hardware |
 |---|---|---|---|---|---|
 | 1 | STM32F1 | F103C8/CB | Most used: original target, Blue Pill boards, Black Magic Probe | [`weact-stm32f103-bluepill-plus`](stm32f103/weact-stm32f103-bluepill-plus/README.md) | Have |
-| 2 | STM32F4 | F401, F411, F407, F446 | Very common: Black Pill, Discovery and Nucleo boards | [`weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md), [`st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md) | Have |
+| 2 | STM32F4 | F401, F411, F405/F407, F446 | Very common: Black Pill, Discovery and Nucleo boards | [`weact-stm32f411-blackpill`](stm32f411/weact-stm32f411-blackpill/README.md), [`st-nucleo-f446ze`](stm32f446/st-nucleo-f446ze/README.md), [`weact-stm32f405-coreboard`](stm32f405/weact-stm32f405-coreboard/README.md) | Have |
 | 3 | STM32F0 | F042, F072 | Common for crystal-less USB devices | — | **Order** (e.g. Nucleo-F072RB) |
 | 4 | STM32L4 | L432, L476 | Common in low-power designs | — | **Order** (e.g. Nucleo-L476RG) |
 | 5 | STM32L0 | L053, L073 | Low-power, smaller user base | — | Order later (e.g. Nucleo-L053R8) |
