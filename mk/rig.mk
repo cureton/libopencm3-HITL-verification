@@ -10,8 +10,6 @@
 #   0x3752  ST-LINK/V2-1, later firmware (the stand-alone ones on this bench)
 
 weact-stm32f103-bluepill-plus_STLINK_PID   := 0x3752
-weact-stm32f411-blackpill_STLINK_PID       := 0x3748
-weact-stm32f411-blackpill-otg_STLINK_PID   := 0x3748
 weact-stm32f446-coreboard_STLINK_PID       := 0x374b
 stm32f446/weact-stm32f446-coreboard_PROBE := cmsis-dap
 stm32f446/weact-stm32f446-coreboard_PROBE_SERIAL := E2DF8F06687D
@@ -19,10 +17,6 @@ weact-stm32h503-coreboard_STLINK_PID       := 0x3752
 st-nucleo-f446ze_STLINK_PID                := 0x374b
 st-nucleo-f446ze-otg_STLINK_PID            := 0x374b
 
-# By directory (these win over the board-name lines above): the DUT and
-# reference-hw Black Pill on the Nucleo's ST-LINK, CN6.
-stm32f411/weact-stm32f411-blackpill_STLINK_PID       := 0x374b
-reference-hw/weact-stm32f411-blackpill_STLINK_PID    := 0x374b
 
 # The F103 BluePill Plus on an ST-LINK/V2-1 (since 2026-12-19; before
 # that a WCH-Link, CMSIS-DAP).
@@ -33,3 +27,14 @@ stm32g030/weact-stm32g030-coreboard_PROBE_SERIAL := 0670FF505365775067223254
 # Second F405 board (UID 00400038 34355110 33373230), ST-LINK/V2-1 ...2051.
 # The first F405 (UID 00190034 ...) was on ST-LINK ...2245.
 stm32f405/weact-stm32f405-coreboard_PROBE_SERIAL := 066CFF505365775067222051
+
+# F411 USB host setup (2026-12-19), each board on its own ST-LINK/V2-1:
+# the host board (UID 006F0037 ..., PA9 to 5 V) on ...1548, and the
+# device-side Black Pill (UID 003A0023 ...), both as the usb-core DUT and
+# as the reference MSC device, on ...3157.
+stm32f411/weact-stm32f411-blackpill-otg_PROBE_SERIAL := 066AFF505785705067131548
+stm32f411/weact-stm32f411-blackpill-otg_STLINK_PID   := 0x3752
+stm32f411/weact-stm32f411-blackpill_PROBE_SERIAL     := 0673FF505365775067223157
+stm32f411/weact-stm32f411-blackpill_STLINK_PID       := 0x3752
+reference-hw/weact-stm32f411-blackpill_PROBE_SERIAL  := 0673FF505365775067223157
+reference-hw/weact-stm32f411-blackpill_STLINK_PID    := 0x3752
