@@ -7,6 +7,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 bin=${1:?usage: flash.sh file.bin}
 
 exec openocd -c "set SWD_KHZ ${SWD_KHZ:-1000}" -c "set PROBE ${PROBE:-stlink}" \
-	-c "set PROBE_SERIAL {${PROBE_SERIAL:-}}" -c "set STLINK_PID ${STLINK_PID:-}" \
+	-c "set PROBE_SERIAL {${PROBE_SERIAL:-}}" -c "set STLINK_PID {${STLINK_PID:-}}" \
 	-f "$here/stm32f446.cfg" -c init -c check_chip \
 	-c "program $bin 0x08000000 verify reset exit"

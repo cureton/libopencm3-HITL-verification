@@ -95,7 +95,7 @@ RESULTS ?= results
 GDB     ?= gdb-multiarch
 
 OPENOCD_PROBE := -c 'set PROBE $(PROBE)' -c 'set PROBE_SERIAL {$(PROBE_SERIAL)}' \
-		 -c 'set STLINK_PID $(STLINK_PID)' $(OPENOCD_ARGS)
+		 -c 'set STLINK_PID {$(STLINK_PID)}' $(OPENOCD_ARGS)
 
 results: $(ELF) probe-check
 	@openocd $(OPENOCD_PROBE) -c init -c check_chip -c shutdown > $(BUILD)/check.log 2>&1 || \

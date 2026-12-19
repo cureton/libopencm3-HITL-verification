@@ -14,6 +14,6 @@ pad=$(( (16 - $(stat -c %s "$tmp") % 16) % 16 ))
 [ "$pad" -gt 0 ] && head -c "$pad" /dev/zero | tr '\0' '\377' >> "$tmp"
 
 exec openocd -c "set SWD_KHZ ${SWD_KHZ:-25}" -c "set PROBE ${PROBE:-stlink}" \
-	-c "set PROBE_SERIAL {${PROBE_SERIAL:-}}" -c "set STLINK_PID ${STLINK_PID:-}" \
+	-c "set PROBE_SERIAL {${PROBE_SERIAL:-}}" -c "set STLINK_PID {${STLINK_PID:-}}" \
 	-f "$here/stm32h503.cfg" -c init -c check_chip \
 	-f "$here/h5flash.tcl" -c "h5_program $tmp" -c shutdown
