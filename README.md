@@ -102,7 +102,7 @@ branch off upstream `master` (`3f5ef9cc`; the G0 fixes off `a3977e14`), merged i
 libopencm3/                 submodule: cureton/libopencm3-h5-support, stm32h5-dev branch
 mk/rules.mk                 shared build rules
 mk/probe.tcl                debug probe setup for OpenOCD (ST-LINK or CMSIS-DAP)
-mk/rig.mk                   this bench's probes (git-ignored; see rig.mk.example)
+mk/rig.mk                   the regression bench's probes (see rig.mk.example)
 app-test-lib/               code the tests and reference hardware share
 oot-drivers/                out-of-tree drivers, candidates for libopencm3
     dwc-host/               USB host for the DWC OTG FS core
@@ -131,9 +131,10 @@ make -C stm32h503/weact-stm32h503-coreboard/adc-selftest results   # once it has
 its result variables (`results` unless the test's Makefile sets
 `RESULTS`) and detaches, leaving it running.
 
-The debug probe is an ST-LINK unless your `mk/rig.mk` (copied from
-[`mk/rig.mk.example`](mk/rig.mk.example); every bench wires its own) says
-otherwise: `<board path>_PROBE := cmsis-dap` (or `PROBE=cmsis-dap` on the
+The debug probe is an ST-LINK unless [`mk/rig.mk`](mk/rig.mk), the
+regression bench's probe map (settings explained in
+[`mk/rig.mk.example`](mk/rig.mk.example); another bench edits it for its
+own wiring), says otherwise: `<board path>_PROBE := cmsis-dap` (or `PROBE=cmsis-dap` on the
 command line) uses any CMSIS-DAP probe instead, such as a WCH-Link in ARM
 mode. With several probes plugged in, `<board path>_PROBE_SERIAL` (or
 `PROBE_SERIAL=`) names the probe wired to each board by its USB serial

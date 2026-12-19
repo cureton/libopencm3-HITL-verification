@@ -1,5 +1,6 @@
-# This bench's probes: copy to mk/rig.mk (git-ignored) and edit. Every
-# bench wires its own, so nothing here is required: unset, a board is
+# The settings mk/rig.mk can make, explained. mk/rig.mk is tracked: it is
+# the regression bench's, part of the suite's definition. Another bench
+# edits it for its own probes; nothing in it is required: unset, a board is
 # reached through an ST-LINK. PROBE=..., PROBE_SERIAL=... and
 # STLINK_PID=0x... on the make command line override these.
 #

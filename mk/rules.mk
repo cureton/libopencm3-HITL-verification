@@ -54,7 +54,7 @@ $(BUILD)/%.bin: $(BUILD)/%.elf
 $(BUILD):
 	mkdir -p $@
 
-# Which debug probe reaches this board. The bench's mk/rig.mk (git-ignored;
+# Which debug probe reaches this board. mk/rig.mk (the regression bench's;
 # see rig.mk.example) can set, per board, by <board path> (the board
 # directory from the top, e.g. stm32f411/weact-stm32f411-blackpill: the
 # same board can be in more than one place) or by <board> name:
