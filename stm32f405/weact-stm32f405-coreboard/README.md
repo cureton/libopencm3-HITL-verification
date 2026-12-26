@@ -36,6 +36,8 @@ core at 168 MHz from the 8 MHz crystal (`board_clock_setup()`: APB1
 
 ## Test harness
 
+![Test harness: host PC, ST-LINK on the SWD header, USB-C, the PA9 jumper and the jumper wires](docs/test-harness.svg)
+
 References: WeAct's
 [STM32F4_64Pin_CoreBoard repository](https://github.com/WeActStudio/WeActStudio.STM32F4_64Pin_CoreBoard)
 (schematic `Hardware/WeAct-STM32F4_64PIN-CoreBoard_V11 SchDoc.pdf`), and

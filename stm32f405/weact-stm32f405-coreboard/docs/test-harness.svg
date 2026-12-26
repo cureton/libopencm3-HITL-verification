@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="620" viewBox="0 0 1240 620" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<title>STM32F405 test harness: ST-LINK, USB, PA9 jumper and jumper wiring</title><rect width="1240" height="620" fill="#fff"/>
+<g transform="translate(0,-250)">
+<rect x="20" y="480" width="170" height="150" rx="10" fill="#eef2f7" stroke="#55606e" stroke-width="2"/>
+<text x="105" y="530" text-anchor="middle" font-size="18" font-weight="bold">Host PC</text><text x="105" y="550" text-anchor="middle" font-size="12" fill="#444">OpenOCD 0.12</text>
+<rect x="180" y="540" width="20" height="26" fill="#9aa5b1" stroke="#55606e"/>
+<rect x="92" y="470" width="26" height="20" fill="#9aa5b1" stroke="#55606e"/>
+<rect x="20" y="300" width="230" height="124" rx="8" fill="#e8f0e4" stroke="#4a7a3a" stroke-width="2"/>
+<text x="98" y="332" text-anchor="middle" font-size="16" font-weight="bold" fill="#2d4f22">ST-LINK/V2-1</text>
+<text x="98" y="352" text-anchor="middle" font-size="11" fill="#444">USB 0483:3752</text>
+<text x="98" y="368" text-anchor="middle" font-size="11" fill="#444">SWD, DAP mode</text>
+<rect x="250" y="316" width="16" height="104" fill="#f4f4f4" stroke="#4a7a3a"/>
+<text x="244" y="338" text-anchor="end" font-size="10">3.3V (n.c.)</text>
+<text x="244" y="364" text-anchor="end" font-size="10">SWDIO</text>
+<text x="244" y="390" text-anchor="end" font-size="10">SWCLK</text>
+<text x="244" y="416" text-anchor="end" font-size="10">GND</text>
+<path d="M105 470 L105 424" stroke="#333" stroke-width="5" fill="none"/>
+<text x="112" y="452" font-size="11">USB</text>
+<rect x="340" y="318" width="860" height="318" rx="6" fill="#1b1b1b" stroke="#000" stroke-width="2"/>
+<rect x="306" y="520" width="62" height="64" rx="8" fill="#c8ced6" stroke="#55606e" stroke-width="2"/>
+<text x="337" y="557" text-anchor="middle" font-size="12" font-weight="bold">USB-C</text>
+<path d="M200 553 L306 553" stroke="#333" stroke-width="5" fill="none"/>
+<text x="20" y="652" font-size="12" fill="#333">USB-C: 5 V power for the board, and the USB device</text>
+<text x="20" y="668" font-size="12" fill="#333">for usb-vbus-selftest and usb-cdc-loopback</text>
+<line x1="296" y1="430" x2="352" y2="430" stroke="#d4a017" stroke-width="5"/>
+<text x="360" y="434" font-size="11" font-weight="bold" fill="#fff">3V3</text>
+<line x1="296" y1="456" x2="352" y2="456" stroke="#d4a017" stroke-width="5"/>
+<text x="360" y="460" font-size="11" font-weight="bold" fill="#fff">DIO</text>
+<line x1="296" y1="482" x2="352" y2="482" stroke="#d4a017" stroke-width="5"/>
+<text x="360" y="486" font-size="11" font-weight="bold" fill="#fff">CLK</text>
+<line x1="296" y1="508" x2="352" y2="508" stroke="#d4a017" stroke-width="5"/>
+<text x="360" y="512" font-size="11" font-weight="bold" fill="#fff">GND</text>
+<text x="404" y="470" font-size="11" fill="#bbb" transform="rotate(-90 404 470)" text-anchor="middle">SWD</text>
+<path d="M266 360 C 284 360, 278 456, 296 456" stroke="#d9a400" stroke-width="3" fill="none"/>
+<path d="M266 386 C 284 386, 278 482, 296 482" stroke="#2a7fd4" stroke-width="3" fill="none"/>
+<path d="M266 412 C 284 412, 278 508, 296 508" stroke="#222" stroke-width="3" fill="none"/>
+<rect x="764" y="444" width="72" height="72" fill="#444" stroke="#999" transform="rotate(45 800 480)"/>
+<text x="800" y="484" text-anchor="middle" font-size="11" fill="#eee">F405RGT6</text>
+<rect x="590" y="452" width="16" height="8" fill="#3070ff"/><text x="598" y="476" text-anchor="middle" font-size="11" fill="#fff">LED PB2</text>
+<circle cx="486" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="486" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">3V3</text>
+<circle cx="486" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="486" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">GND</text>
+<circle cx="542" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="542" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B11</text>
+<circle cx="542" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="542" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B10</text>
+<circle cx="598" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="598" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B2</text>
+<circle cx="598" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="598" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B1</text>
+<circle cx="654" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="654" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B0</text>
+<circle cx="654" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="654" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C5</text>
+<circle cx="710" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="710" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C4</text>
+<circle cx="710" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="710" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A7</text>
+<circle cx="766" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="766" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A6</text>
+<circle cx="766" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="766" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A5</text>
+<circle cx="822" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="822" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A4</text>
+<circle cx="822" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="822" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A3</text>
+<circle cx="878" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="878" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A2</text>
+<circle cx="878" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="878" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A1</text>
+<circle cx="934" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="934" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A0</text>
+<circle cx="934" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="934" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C3</text>
+<circle cx="990" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="990" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C2</text>
+<circle cx="990" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="990" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C1</text>
+<circle cx="1046" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1046" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C0</text>
+<circle cx="1046" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1046" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C15</text>
+<circle cx="1102" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1102" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C14</text>
+<circle cx="1102" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1102" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C13</text>
+<circle cx="1158" cy="362" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1158" y="346" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">VB</text>
+<circle cx="1158" cy="394" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1158" y="421" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">GND</text>
+<circle cx="430" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="430" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">GND</text>
+<circle cx="430" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="430" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">5V</text>
+<circle cx="486" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="486" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B13</text>
+<circle cx="486" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="486" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B12</text>
+<circle cx="542" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="542" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B15</text>
+<circle cx="542" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="542" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B14</text>
+<circle cx="598" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="598" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C7</text>
+<circle cx="598" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="598" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C6</text>
+<circle cx="654" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="654" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C9</text>
+<circle cx="654" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="654" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C8</text>
+<circle cx="710" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="710" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A9</text>
+<circle cx="710" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="710" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A8</text>
+<circle cx="766" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="766" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A11</text>
+<circle cx="766" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="766" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A10</text>
+<circle cx="822" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="822" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A15</text>
+<circle cx="822" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="822" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">A12</text>
+<circle cx="878" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="878" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C11</text>
+<circle cx="878" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="878" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C10</text>
+<circle cx="934" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="934" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">D2</text>
+<circle cx="934" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="934" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">C12</text>
+<circle cx="990" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="990" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B4</text>
+<circle cx="990" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="990" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B3</text>
+<circle cx="1046" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1046" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B6</text>
+<circle cx="1046" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1046" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B5</text>
+<circle cx="1102" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1102" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B8</text>
+<circle cx="1102" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1102" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B7</text>
+<circle cx="1158" cy="566" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1158" y="546" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">GND</text>
+<circle cx="1158" cy="598" r="9" fill="#d4a017" stroke="#000"/>
+<text x="1158" y="625" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">B9</text>
+<text x="770" y="656" text-anchor="middle" font-size="12" fill="#666">WeAct STM32F4 64-pin core board V1.1 (STM32F405RGT6), top view as in WeAct's picture; header pins as labelled on the silkscreen</text>
+<path d="M1102 566 C 1102 476, 542 484, 542 394" stroke="#e0a800" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.95"/>
+<path d="M1158 598 C 1158 448, 542 502, 542 362" stroke="#1f77d0" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.95"/>
+<path d="M486 566 C 486 476, 766 484, 766 394" stroke="#2ca02c" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.95"/>
+<path d="M766 362 C 766 250, 990 250, 990 362" stroke="#8e44ad" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.95"/>
+<path d="M542 566 C 542 476, 710 484, 710 394" stroke="#e8701a" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.95"/>
+<path d="M710 566 C 710 526, 430 558, 430 598" stroke="#d62728" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.95"/>
+<rect x="1000" y="436" width="70" height="26" rx="4" fill="#d8d8d8" stroke="#888"/><text x="1035" y="453" text-anchor="middle" font-size="11" font-weight="bold">NRST</text>
+<rect x="1000" y="470" width="70" height="26" rx="4" fill="#d8d8d8" stroke="#888"/><text x="1035" y="487" text-anchor="middle" font-size="11" font-weight="bold">BOOT0</text>
+<rect x="1000" y="504" width="70" height="26" rx="4" fill="#d8d8d8" stroke="#888"/><text x="1035" y="521" text-anchor="middle" font-size="11" font-weight="bold">KEY PC13</text>
+<text x="20" y="712" font-size="14" font-weight="bold">Jumper wires (optional: each test detects its own and skips that part without them)</text>
+<line x1="20" y1="734" x2="55" y2="734" stroke="#e0a800" stroke-width="4"/>
+<text x="64" y="738" font-weight="bold">PB8–PB10</text><text x="150" y="738">I2C1 SCL ↔ I2C2 SCL</text><text x="400" y="738" fill="#555">i2c-selftest part 2</text>
+<line x1="20" y1="756" x2="55" y2="756" stroke="#1f77d0" stroke-width="4"/>
+<text x="64" y="760" font-weight="bold">PB9–PB11</text><text x="150" y="760">I2C1 SDA ↔ I2C2 SDA</text><text x="400" y="760" fill="#555">i2c-selftest part 2</text>
+<line x1="20" y1="778" x2="55" y2="778" stroke="#2ca02c" stroke-width="4"/>
+<text x="64" y="782" font-weight="bold">PB13–PA5</text><text x="150" y="782">SPI2 SCK ↔ SPI1 SCK</text><text x="400" y="782" fill="#555">spi-, adc-selftest</text>
+<line x1="20" y1="800" x2="55" y2="800" stroke="#8e44ad" stroke-width="4"/>
+<text x="64" y="804" font-weight="bold">PA6–PC2</text><text x="150" y="804">SPI1 MISO ↔ SPI2 MISO</text><text x="400" y="804" fill="#555">spi-, adc-selftest</text>
+<line x1="20" y1="822" x2="55" y2="822" stroke="#e8701a" stroke-width="4"/>
+<text x="64" y="826" font-weight="bold">PB15–PA7</text><text x="150" y="826">SPI2 MOSI ↔ SPI1 MOSI</text><text x="400" y="826" fill="#555">spi-, adc-selftest</text>
+<line x1="20" y1="844" x2="55" y2="844" stroke="#d62728" stroke-width="4"/>
+<text x="64" y="848" font-weight="bold">PA9–5V</text><text x="150" y="848">VBUS (VCC after D4, ~4.7 V)</text><text x="400" y="848" fill="#555">USB tests, harness-selftest</text>
+<text x="680" y="738" font-size="12" fill="#333">SWD: ST-LINK SWDIO → DIO (PA13), SWCLK → CLK (PA14),</text>
+<text x="680" y="760" font-size="12" fill="#333">GND → GND. No NRST wire; ST-LINK 3.3V not connected:</text>
+<text x="680" y="782" font-size="12" fill="#333">the board is powered from USB-C.</text>
+<text x="680" y="804" font-size="12" fill="#333">Leave free: PA0, PA2, PA4, PA8, PB6, PB12, PC6, PC10, PC12</text>
+<text x="680" y="826" font-size="12" fill="#333">(test outputs and CAN RX). Leave the microSD socket empty</text>
+<text x="680" y="848" font-size="12" fill="#333">(PC8–PC12, PD2).</text>
+</g>
+</svg>
