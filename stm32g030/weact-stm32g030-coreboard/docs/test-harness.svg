@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="600" viewBox="0 0 1080 600" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<title>STM32G030 test harness: ST-LINK on the SWD header and the planned jumper wires</title><rect width="1080" height="600" fill="#fff"/>
+<rect x="20" y="150" width="230" height="124" rx="8" fill="#e8f0e4" stroke="#4a7a3a" stroke-width="2"/>
+<text x="98" y="182" text-anchor="middle" font-size="16" font-weight="bold" fill="#2d4f22">ST-LINK/V2-1</text>
+<text x="98" y="202" text-anchor="middle" font-size="11" fill="#444">USB 0483:3752</text>
+<text x="98" y="218" text-anchor="middle" font-size="11" fill="#444">SWD, DAP mode</text>
+<rect x="250" y="166" width="16" height="104" fill="#f4f4f4" stroke="#4a7a3a"/>
+<text x="244" y="188" text-anchor="end" font-size="10">3.3V</text>
+<text x="244" y="214" text-anchor="end" font-size="10">SWDIO</text>
+<text x="244" y="240" text-anchor="end" font-size="10">SWCLK</text>
+<text x="244" y="266" text-anchor="end" font-size="10">GND</text>
+<rect x="20" y="306" width="170" height="88" rx="10" fill="#eef2f7" stroke="#55606e" stroke-width="2"/>
+<text x="105" y="344" text-anchor="middle" font-size="18" font-weight="bold">Host PC</text><text x="105" y="364" text-anchor="middle" font-size="12" fill="#444">OpenOCD 0.12</text>
+<rect x="92" y="296" width="26" height="14" fill="#9aa5b1" stroke="#55606e"/>
+<path d="M105 296 L105 274" stroke="#333" stroke-width="5" fill="none"/><text x="112" y="290" font-size="11">USB</text>
+<rect x="330" y="70" width="680" height="300" rx="6" fill="#1b1b1b" stroke="#000" stroke-width="2"/>
+<line x1="286" y1="170" x2="342" y2="170" stroke="#d4a017" stroke-width="5"/>
+<text x="350" y="174" font-size="11" font-weight="bold" fill="#fff">3V3</text>
+<line x1="286" y1="196" x2="342" y2="196" stroke="#d4a017" stroke-width="5"/>
+<text x="350" y="200" font-size="11" font-weight="bold" fill="#fff">DIO</text>
+<line x1="286" y1="222" x2="342" y2="222" stroke="#d4a017" stroke-width="5"/>
+<text x="350" y="226" font-size="11" font-weight="bold" fill="#fff">CLK</text>
+<line x1="286" y1="248" x2="342" y2="248" stroke="#d4a017" stroke-width="5"/>
+<text x="350" y="252" font-size="11" font-weight="bold" fill="#fff">GND</text>
+<text x="392" y="209" font-size="11" fill="#bbb" transform="rotate(-90 392 209)" text-anchor="middle">SWD (P1)</text>
+<path d="M266 184 C 276 184, 276 170, 286 170" stroke="#d62728" stroke-width="3" fill="none"/>
+<path d="M266 210 C 276 210, 276 196, 286 196" stroke="#d9a400" stroke-width="3" fill="none"/>
+<path d="M266 236 C 276 236, 276 222, 286 222" stroke="#2a7fd4" stroke-width="3" fill="none"/>
+<path d="M266 262 C 276 262, 276 248, 286 248" stroke="#222" stroke-width="3" fill="none"/>
+<rect x="612" y="192" width="120" height="56" rx="3" fill="#444" stroke="#999"/>
+<text x="672" y="224" text-anchor="middle" font-size="11" fill="#eee">G030F6P6</text>
+<rect x="512" y="250" width="16" height="8" fill="#3070ff"/><text x="520" y="274" text-anchor="middle" font-size="11" fill="#fff">LED PA4</text>
+<circle cx="420" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="420" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PB7</text>
+<circle cx="476" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="476" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PC14</text>
+<circle cx="532" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="532" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PC15</text>
+<circle cx="588" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="588" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">3V3</text>
+<circle cx="644" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="644" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">GND</text>
+<circle cx="700" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="700" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">NRST</text>
+<circle cx="756" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="756" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA0</text>
+<circle cx="812" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="812" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA1</text>
+<circle cx="868" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="868" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA2</text>
+<circle cx="924" cy="110" r="9" fill="#d4a017" stroke="#000"/><text x="924" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA3</text>
+<circle cx="420" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="420" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PB6</text>
+<circle cx="476" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="476" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA12</text>
+<circle cx="532" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="532" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA11</text>
+<circle cx="588" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="588" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA8</text>
+<circle cx="644" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="644" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA7</text>
+<circle cx="700" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="700" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA6</text>
+<circle cx="756" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="756" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA5</text>
+<circle cx="812" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="812" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">PA4</text>
+<circle cx="868" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="868" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">5V</text>
+<circle cx="924" cy="330" r="9" fill="#d4a017" stroke="#000"/><text x="924" y="357" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">GND</text>
+<text x="960" y="114" font-size="11" fill="#bbb">P2</text><text x="960" y="334" font-size="11" fill="#bbb">P3</text>
+<path d="M756 330 C 756 250, 756 190, 756 110" stroke="#2ca02c" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="9 6" opacity="0.9"/>
+<path d="M700 330 C 700 240, 924 200, 924 110" stroke="#8e44ad" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="9 6" opacity="0.9"/>
+<path d="M644 330 C 644 240, 420 200, 420 110" stroke="#e8701a" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="9 6" opacity="0.9"/>
+<path d="M420 330 C 420 270, 532 270, 532 330" stroke="#e0a800" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="9 6" opacity="0.9"/>
+<path d="M420 110 C 420 200, 476 240, 476 330" stroke="#1f77d0" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="9 6" opacity="0.9"/>
+<rect x="820" y="136" width="76" height="26" rx="4" fill="#d8d8d8" stroke="#888"/><text x="858" y="153" text-anchor="middle" font-size="11" font-weight="bold">NRST</text>
+<rect x="820" y="276" width="76" height="26" rx="4" fill="#d8d8d8" stroke="#888"/><text x="858" y="293" text-anchor="middle" font-size="11" font-weight="bold">KEY PA14</text>
+<text x="670" y="390" text-anchor="middle" font-size="12" fill="#666">WeAct STM32G0xx/C0xx core board V1.0 (STM32G030F6P6); headers P2 and P3 in schematic order, pin 1 on the left</text>
+<text x="20" y="440" font-size="14" font-weight="bold">Planned jumper wires (dashed: not fitted yet; the SPI, I2C and harness self-tests that use them are still to come)</text>
+<line x1="20" y1="464" x2="55" y2="464" stroke="#2ca02c" stroke-width="4" stroke-dasharray="9 6"/>
+<text x="64" y="468" font-weight="bold">PA5–PA0</text><text x="150" y="468">SPI1 SCK ↔ SPI2 SCK</text>
+<line x1="20" y1="486" x2="55" y2="486" stroke="#8e44ad" stroke-width="4" stroke-dasharray="9 6"/>
+<text x="64" y="490" font-weight="bold">PA6–PA3</text><text x="150" y="490">SPI1 MISO ↔ SPI2 MISO</text>
+<line x1="20" y1="508" x2="55" y2="508" stroke="#e8701a" stroke-width="4" stroke-dasharray="9 6"/>
+<text x="64" y="512" font-weight="bold">PA7–PB7</text><text x="150" y="512">SPI1 MOSI ↔ SPI2 MOSI</text>
+<line x1="20" y1="530" x2="55" y2="530" stroke="#e0a800" stroke-width="4" stroke-dasharray="9 6"/>
+<text x="64" y="534" font-weight="bold">PB6–PA11</text><text x="150" y="534">I2C1 SCL ↔ I2C2 SCL</text>
+<line x1="20" y1="552" x2="55" y2="552" stroke="#1f77d0" stroke-width="4" stroke-dasharray="9 6"/>
+<text x="64" y="556" font-weight="bold">PB7–PA12</text><text x="150" y="556">I2C1 SDA ↔ I2C2 SDA (PB7 shared with SPI2 MOSI)</text>
+<text x="560" y="468" font-size="12" fill="#333">SWD: ST-LINK 3.3V → 3V3, SWDIO → DIO (PA13), SWCLK → CLK</text>
+<text x="560" y="490" font-size="12" fill="#333">(PA14), GND → GND. The ST-LINK's 3.3 V powers the board:</text>
+<text x="560" y="512" font-size="12" fill="#333">it has no USB connector. No NRST wire.</text>
+<text x="560" y="534" font-size="12" fill="#333">Today's tests (crc, dma, timer, usart, adc) need no wires.</text>
+<text x="560" y="556" font-size="12" fill="#333">Don't press KEY (PA14 is also SWCLK) while the ST-LINK is in use.</text>
+</svg>

@@ -27,6 +27,8 @@ has no HSE crystal.
 
 ## Test harness
 
+![Test harness: host PC, ST-LINK on the SWD header (also powering the board), and the planned jumper wires](docs/test-harness.svg)
+
 References:
 
 - Board: WeAct Studio's STM32G0xx/C0xx core board V1.0 schematic.
