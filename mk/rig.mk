@@ -38,3 +38,6 @@ stm32f411/weact-stm32f411-blackpill_PROBE_SERIAL     := 0673FF505365775067223157
 stm32f411/weact-stm32f411-blackpill_STLINK_PID       := 0x3752
 reference-hw/weact-stm32f411-blackpill_PROBE_SERIAL  := 0673FF505365775067223157
 reference-hw/weact-stm32f411-blackpill_STLINK_PID    := 0x3752
+
+# WeAct H503 core board (UID 00450066 33325115 36353937) on ST-LINK/V2-1 ...1437.
+stm32h503/weact-stm32h503-coreboard_PROBE_SERIAL := 0669FF505365775067221437
